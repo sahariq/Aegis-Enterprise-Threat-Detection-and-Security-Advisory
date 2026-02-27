@@ -773,6 +773,174 @@ python3 -m streamlit run frontend_streamlit/aegis_dashboard.py --server.headless
 
 ---
 
+### **Stage 7: WSL Migration, Unified Backend Proxy Fix & React Frontend (February 2026)**
+
+#### Your Request: "I want it to start through WSL cause this is a linux based project"
+
+The project had been running via Windows .bat scripts. You wanted a proper Linux/WSL workflow.
+
+#### 7.1: WSL Startup Infrastructure
+
+**Created**:
+- `start-aegis-wsl.sh` — Master WSL startup script (installs deps, starts services, monitors)
+- `START_AEGIS_WSL.bat` — Windows launcher that calls WSL
+- `_start_backend.sh` — Helper to start unified backend with proper venv PATH
+- `_start_frontend.sh` — Helper to start frontend with `npx vite --host`
+- `WSL_SETUP.md` — WSL-specific setup documentation
+
+**Environment**: WSL2 Ubuntu, Node v20.20.0, npm 10.8.2, Python 3.10.12
+
+#### 7.2: MongoDB Credential Privacy
+
+**Your Request**: "Due to privacy reasons, we removed the mongodb login in the env files. Ensure that is also implemented."
+
+**Changes**:
+- `backend_auth/.env` — Removed credentials, commented out `MONGO_URI`
+- `backend_auth/.env.local` — Created with real credentials (git-ignored)
+- `backend_auth/.env.example` — Created as a template for contributors
+- `backend_auth/.gitignore` — Updated to include `.env.local`
+- `backend_auth/config/db.js` — Updated to load `.env.local` first, fallback to `.env`, handle missing `MONGO_URI` gracefully with 5s timeout
+
+**Fallback Auth**: The existing fallback admin account (`admin@aegis.local` / `admin123`) works when MongoDB is unavailable, already implemented in `authController.js`.
+
+#### 7.3: Critical Unified Backend Proxy Bug Fix
+
+**Your Report**: Login and Signup pages stuck at "Signing in..." / "Creating Account..." — buttons spin forever.
+
+**Root Cause — TWO bugs in `backend/unified/server.js`**:
+
+**Bug 1: `express.json()` consuming request body streams**
+- `app.use(express.json())` was applied globally
+- http-proxy needs to forward the raw request body stream to backend services
+- `express.json()` reads and consumes the stream before http-proxy can access it
+- GET requests (like `/health`) worked fine because they have no body
+- POST requests (like `/api/auth/login`) hung forever — http-proxy waited for a body that was already consumed
+
+**Fix**: Removed global `express.json()`. Added comment explaining why it must never be used globally with http-proxy.
+
+**Bug 2: Express mount-path stripping**
+- `app.use("/api/auth", handler)` strips the mount prefix from `req.url`
+- So `/api/auth/login` becomes just `/login` before the proxy forwards it
+- Auth backend at port 5001 expects `/api/auth/login`, not `/login` → 404
+
+**Fix**: Created `proxyWithPath(prefix, proxy)` helper that prepends the mount prefix back onto `req.url` before calling `proxy.web()`.
+
+**Verified**: POST to `localhost:5000/api/auth/login` returns `{"message":"Login successful (fallback account)","token":"eyJ..."}` with JWT.
+
+#### 7.4: Frontend Auth System Unification
+
+**Problem Found**: Two separate auth systems using different localStorage keys:
+- `AuthContext.tsx` (used by LoginPage) stored `authToken` / `user`
+- `authService.js` (used by SignUpPage) stored `aegis_token` / `aegis_user`
+
+After signup → redirect to login, the context couldn't see the signup's stored data.
+
+**Fix in `authService.js`**:
+- Changed localStorage keys to match AuthContext: `authToken` / `user`
+- Changed `API_BASE_URL` from hardcoded `http://localhost:5000` to relative `''` (uses Vite proxy)
+
+#### 7.5: Dataset Loading Issue — Empty Dashboard
+
+**Your Report**: Dashboard showed "Connect the IDS API to visualize detections over time." — all metrics N/A.
+
+**Root Cause**: The `datasets/processed/` parquet files were extracted from `processed.zip` **after** the backend started. `load_datasets()` only runs once during FastAPI startup — it found empty directories.
+
+**Diagnosis**:
+- `/api/models/status` → 3 models loaded ✅
+- `/api/detection/info` → 0 datasets loaded ❌
+- Backend logs: `"Model or dataset not found for batch prediction"` on every request
+
+**Fix**: Restarted backend after datasets were extracted. On startup:
+- SYN: 538,899 samples, 30 features ✅
+- MITM ARP: 9,855 samples, 25 features ✅
+- DNS Exfiltration: 41,323 samples, 20 features ✅
+
+`/api/detection/live?n=3` now returns real ML predictions with attack types, confidence scores, and severity levels.
+
+#### 7.6: Documentation Cleanup
+
+**Your Request**: "Check the .md files — if they have redundant and unnecessary information, remove them."
+
+**Audited 21 root-level .md files. Deleted 10**:
+- `DOCKER_SETUP.md` (empty, 0 bytes)
+- `ALGORITHM_DESIGN.md` (superseded by ALGORITHM_DESIGN_FINAL.md)
+- `ITERATION_2_SUMMARY.md` (dev changelog)
+- `QUICK_FIX_SUMMARY.md` (redundant with PERFORMANCE_OPTIMIZATIONS)
+- `PERFORMANCE_OPTIMIZATIONS.md` (one-time fix docs, already applied)
+- `FILE_SIZE_EXPLANATION.md` (Q&A about old pipeline)
+- `ATTACK_COVERAGE.md` (stale roadmap)
+- `RESULTS_SUMMARY.md` (static metrics snapshot, already in metrics.json)
+- `ALERT_STREAM_INTEGRATION.md` (documents non-existent code)
+- `IDS_TRAINING.md` (outdated with wrong file paths)
+
+**Kept 11**: README.md, ALGORITHM_DESIGN_FINAL.md, DOCKER_DEPLOYMENT.md, EVALUATION_GUIDE.md, FRONTEND_INTEGRATION.md, MOCK_MODE_IMPLEMENTATION.md, MONGODB_SETUP.md, pentest_module_documentation.md, START.md, WSL_SETUP.md, COMPLETE_PROJECT_HISTORY.md
+
+---
+
+## 📊 Current State — February 28, 2026
+
+### **Architecture** (React Frontend + Unified Proxy + Dual Backends)
+
+```
+Frontend (React/Vite)          Unified Proxy (Express)         Backends
+  :5173                          :5000                          :5001 (Auth/Node.js)
+    │                              │                             :8000 (IDS/FastAPI)
+    ├─ /api/auth/* ──────────────►├─► proxy ──────────────────►  Auth Backend
+    ├─ /api/detection/* ─────────►├─► proxy ──────────────────►  IDS Backend
+    ├─ /api/pentest/* ───────────►├─► proxy ──────────────────►  IDS Backend
+    ├─ /api/metrics/* ───────────►├─► proxy ──────────────────►  IDS Backend
+    └─ direct to :8000 ──────────────────────────────────────►  IDS Backend
+```
+
+### **Models** (All Real, Trained on Network Traffic)
+
+| Model | Type | File | Accuracy | Test Samples |
+|---|---|---|---|---|
+| SYN Flood | XGBClassifier (200 trees) | `artifacts/Syn/xgb_baseline.joblib` (720 KB) | 99.99% | 538,899 |
+| MITM ARP | XGBClassifier | `artifacts/mitm_arp/xgb_baseline.joblib` (1.5 MB) | 85.5% | 9,855 |
+| DNS Exfiltration | VotingClassifier (RF+KNN+DT+ET) | `artifacts/baseline_ml_stateful/ensemble_model.joblib` (4.3 MB) | 95.1% | 41,323 |
+| SYN CNN-LSTM | PyTorch Neural Network | `artifacts/Syn/cnn_lstm.joblib` (8.6 MB) | 99.9% | — |
+| MITM CNN-LSTM | PyTorch Neural Network | `artifacts/mitm_arp/cnn_lstm.joblib` (8.6 MB) | 72.2% | — |
+
+### **Services**
+
+| Service | Port | Technology | Status |
+|---|---|---|---|
+| Frontend | 5173 | React + Rolldown-Vite v7.1.14 | ✅ Running |
+| Unified Proxy | 5000 | Express + http-proxy | ✅ Running |
+| Auth Backend | 5001 | Node.js/Express + MongoDB Atlas | ✅ Running (fallback mode) |
+| IDS/Pentest API | 8000 | FastAPI/Uvicorn + ML Models | ✅ Running |
+
+### **Documentation** (11 files)
+
+1. **README.md** — Main project documentation
+2. **ALGORITHM_DESIGN_FINAL.md** — Algorithm pseudocode with complexity analysis
+3. **COMPLETE_PROJECT_HISTORY.md** — This file (full project evolution)
+4. **DOCKER_DEPLOYMENT.md** — Docker container deployment guide
+5. **EVALUATION_GUIDE.md** — 3-phase evaluation framework
+6. **FRONTEND_INTEGRATION.md** — Frontend setup and architecture
+7. **MOCK_MODE_IMPLEMENTATION.md** — Mock vs ML mode developer reference
+8. **MONGODB_SETUP.md** — MongoDB Atlas configuration
+9. **pentest_module_documentation.md** — Pentest scanner technical docs
+10. **START.md** — Quick-start guide
+11. **WSL_SETUP.md** — WSL-specific setup instructions
+
+### **Outstanding Items** (Updated)
+
+- ✅ ~~User authentication (JWT)~~ — Implemented (Node.js auth backend with JWT + fallback admin)
+- ✅ ~~React Frontend~~ — Full React dashboard with dark theme, real-time charts, alert stream
+- ✅ ~~DNS Exfiltration detection~~ — Ensemble model (RF+KNN+DT+ET) with 95.1% accuracy
+- ✅ ~~Pentest module~~ — Scanner engine with vulnerability matcher and correlation engine
+- ❌ Connect to real network sensors (Suricata/Zeek)
+- ❌ Persistent database (PostgreSQL/TimescaleDB) for alert history
+- ❌ Chatbot Security Advisor (LLM-powered)
+- ❌ Historical data analysis and reporting
+- ❌ Multi-tenant support for MSSP
+- ❌ SIEM integration (Splunk, Elastic)
+
+---
+
 **Created**: November 30, 2025  
+**Last Updated**: February 28, 2026  
 **Purpose**: Complete historical record of Aegis IDS project evolution from inception to current state  
 **Audience**: Future developers, stakeholders, or anyone needing full context of "how we got here"

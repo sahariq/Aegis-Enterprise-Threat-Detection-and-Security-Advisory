@@ -3,7 +3,7 @@
  * Handles login, registration, and token management
  */
 
-const API_BASE_URL = import.meta.env.VITE_AUTH_API_BASE_URL || 'http://localhost:5000';
+const API_BASE_URL = import.meta.env.VITE_AUTH_API_BASE_URL || '';
 
 class AuthService {
   constructor() {
@@ -37,8 +37,8 @@ class AuthService {
       // Store token and user info
       this.token = data.token;
       this.user = data.user;
-      localStorage.setItem('aegis_token', data.token);
-      localStorage.setItem('aegis_user', JSON.stringify(data.user));
+      localStorage.setItem('authToken', data.token);
+      localStorage.setItem('user', JSON.stringify(data.user));
 
       return { success: true, user: data.user };
     } catch {
@@ -76,8 +76,8 @@ class AuthService {
       // Store token and user info
       this.token = data.token;
       this.user = data.user;
-      localStorage.setItem('aegis_token', data.token);
-      localStorage.setItem('aegis_user', JSON.stringify(data.user));
+      localStorage.setItem('authToken', data.token);
+      localStorage.setItem('user', JSON.stringify(data.user));
 
       return { success: true, user: data.user };
     } catch {
@@ -95,8 +95,8 @@ class AuthService {
   logout() {
     this.token = null;
     this.user = null;
-    localStorage.removeItem('aegis_token');
-    localStorage.removeItem('aegis_user');
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('user');
   }
 
   /**
@@ -135,7 +135,7 @@ class AuthService {
    */
   getToken() {
     if (!this.token) {
-      this.token = localStorage.getItem('aegis_token');
+      this.token = localStorage.getItem('authToken');
     }
     return this.token;
   }
@@ -145,7 +145,7 @@ class AuthService {
    */
   getUser() {
     if (!this.user) {
-      const userStr = localStorage.getItem('aegis_user');
+      const userStr = localStorage.getItem('user');
       if (userStr) {
         try {
           this.user = JSON.parse(userStr);

@@ -16,7 +16,9 @@ const app = express();
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+// NOTE: Do NOT use express.json() globally — it consumes the request body stream,
+// which prevents http-proxy from forwarding POST/PUT bodies to backend services.
+// Only parse JSON for routes handled directly by this server (health, root, etc.).
 
 // ============================================================================
 // Child Processes Management
@@ -56,7 +58,10 @@ function startPythonBackend() {
   return new Promise((resolve, reject) => {
     console.log("🚀 Starting Python FastAPI backend (IDS + Pentest)...");
     
-    pythonProcess = spawn("python", ["-m", "uvicorn", "backend.ids.serve.app:app", "--host", "0.0.0.0", "--port", "8000"], {
+    // Use python3 on Linux/WSL, python on Windows
+    const pythonCmd = process.platform === "win32" ? "python" : "python3";
+    
+    pythonProcess = spawn(pythonCmd, ["-m", "uvicorn", "backend.ids.serve.app:app", "--host", "0.0.0.0", "--port", "8000"], {
       cwd: path.resolve(__dirname, "../../"),
       stdio: "inherit",
       env: { ...process.env, PYTHONUNBUFFERED: "1" }
@@ -103,19 +108,28 @@ pythonProxy.on("error", (err, req, res) => {
 // ============================================================================
 // Route Proxying
 // ============================================================================
+// Helper: Express app.use() strips the mount path from req.url.
+// We must restore it before forwarding to the backend services.
+function proxyWithPath(prefix, proxy) {
+  return (req, res) => {
+    req.url = prefix + req.url;
+    proxy.web(req, res);
+  };
+}
+
 // Auth routes proxy to port 5001
-app.use("/api/auth", (req, res) => authProxy.web(req, res));
+app.use("/api/auth", proxyWithPath("/api/auth", authProxy));
 
 // Python backend routes
-app.use("/api/detection", (req, res) => pythonProxy.web(req, res));
-app.use("/api/evaluation", (req, res) => pythonProxy.web(req, res));
-app.use("/api/pentest", (req, res) => pythonProxy.web(req, res));
-app.use("/api/metrics", (req, res) => pythonProxy.web(req, res));
-app.use("/api/models", (req, res) => pythonProxy.web(req, res));
-app.use("/api/system", (req, res) => pythonProxy.web(req, res));
-app.use("/api/explainability", (req, res) => pythonProxy.web(req, res));
-app.use("/api/mock", (req, res) => pythonProxy.web(req, res));
-app.use("/api/alerts", (req, res) => pythonProxy.web(req, res));
+app.use("/api/detection", proxyWithPath("/api/detection", pythonProxy));
+app.use("/api/evaluation", proxyWithPath("/api/evaluation", pythonProxy));
+app.use("/api/pentest", proxyWithPath("/api/pentest", pythonProxy));
+app.use("/api/metrics", proxyWithPath("/api/metrics", pythonProxy));
+app.use("/api/models", proxyWithPath("/api/models", pythonProxy));
+app.use("/api/system", proxyWithPath("/api/system", pythonProxy));
+app.use("/api/explainability", proxyWithPath("/api/explainability", pythonProxy));
+app.use("/api/mock", proxyWithPath("/api/mock", pythonProxy));
+app.use("/api/alerts", proxyWithPath("/api/alerts", pythonProxy));
 
 // WebSocket proxy
 app.use("/ws", (req, res) => pythonProxy.web(req, res));
