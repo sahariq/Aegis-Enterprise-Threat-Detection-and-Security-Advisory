@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import Optional
 import joblib
 
+# Import custom model classes for unpickling
+from backend.ids.models.doh_model import BalancedStackedRF  # noqa: F401
+
 
 class ModelRegistry:
     """Singleton registry for loaded ML models"""
@@ -19,9 +22,11 @@ class ModelRegistry:
         self.mitm_xgb = None
         self.mitm_label_encoder = None
         self.mitm_classes = None
-        
-        self.dns_ensemble = None
-        self.dns_classes = ['BENIGN', 'ATTACK']  # Binary classification
+
+        # DoH (replaces old binary dns_ensemble)
+        self.doh_stacked_rf = None
+        self.doh_label_encoder = None
+        self.doh_classes = None
     
     def load_models(self):
         """Load all available models"""
@@ -51,14 +56,17 @@ class ModelRegistry:
         else:
             print(f"  [WARN] MITM model not found at {mitm_path}")
         
-        # Load DNS Ensemble model
-        dns_path = Path(__file__).parent.parent.parent.parent / "artifacts" / "baseline_ml_stateful" / "ensemble_model.joblib"
-        if dns_path.exists():
-            print(f"  Loading DNS Ensemble model from {dns_path}")
-            self.dns_ensemble = joblib.load(dns_path)
-            print(f"  [OK] DNS Ensemble model loaded (binary classification)")
+        # Load DoH Stacked RF model (replaces old DNS ensemble)
+        doh_path = Path(__file__).parent.parent.parent.parent / "artifacts" / "DoH" / "stacked_rf_model.joblib"
+        if doh_path.exists():
+            print(f"  Loading DoH Stacked RF model from {doh_path}")
+            doh_dict = joblib.load(doh_path)
+            self.doh_stacked_rf = doh_dict['model']
+            self.doh_label_encoder = doh_dict['label_encoder']
+            self.doh_classes = doh_dict['label_encoder'].classes_.tolist()
+            print(f"  [OK] DoH model loaded ({len(self.doh_classes)} classes: {self.doh_classes})")
         else:
-            print(f"  [WARN] DNS Ensemble model not found at {dns_path}")
+            print(f"  [WARN] DoH model not found at {doh_path}")
         
         print("[ModelRegistry] Model loading complete\n")
     
@@ -68,8 +76,8 @@ class ModelRegistry:
             return self.syn_xgb, self.syn_label_encoder, self.syn_classes
         elif attack_type == "mitm_arp":
             return self.mitm_xgb, self.mitm_label_encoder, self.mitm_classes
-        elif attack_type == "dns_exfiltration":
-            return self.dns_ensemble, None, self.dns_classes
+        elif attack_type == "doh":
+            return self.doh_stacked_rf, self.doh_label_encoder, self.doh_classes
         return None, None, None
 
 

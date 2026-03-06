@@ -1,0 +1,69 @@
+{
+  "timestamp": "2026-03-04T05:54:20.465973",
+  "architecture": "Two-Stage Stacked (115 features each)",
+  "stage1_binary": {
+    "model": "RandomForestClassifier",
+    "input_features": 115,
+    "metrics": {
+      "accuracy": 0.9545754405805297,
+      "precision": 0.9397516792184002,
+      "recall": 0.9612742036227357,
+      "f1": 0.9503911074516261,
+      "kappa": 0.9085098228159114,
+      "mcc": 0.9087079216366931,
+      "roc_auc": 0.9551550081474559,
+      "train_time_s": 519.7675240039825
+    }
+  },
+  "stage2_attack": {
+    "model": "XGBoost",
+    "input_features": 115,
+    "classes": [
+      "ARP_MitM",
+      "OS_Scan",
+      "SSL_Renegotiation"
+    ],
+    "metrics": {
+      "accuracy": 1.0,
+      "precision_weighted": 1.0,
+      "recall_weighted": 1.0,
+      "f1_weighted": 1.0,
+      "kappa": 1.0,
+      "mcc": 1.0,
+      "train_time_s": 2.05934739112854
+    },
+    "per_class": {
+      "ARP_MitM": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 1841.0
+      },
+      "OS_Scan": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 1897.0
+      },
+      "SSL_Renegotiation": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 1760.0
+      },
+      "accuracy": 1.0,
+      "macro avg": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 5498.0
+      },
+      "weighted avg": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 5498.0
+      }
+    }
+  }
+}

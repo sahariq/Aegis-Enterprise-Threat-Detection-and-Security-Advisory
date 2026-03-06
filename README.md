@@ -1,9 +1,10 @@
 <div align="center">
 
 # 🛡️ Aegis IDS
+
 ### Enterprise Threat Detection & Security Advisory System
 
-*Real-time ML-powered intrusion detection with modern web dashboards*
+_Real-time ML-powered intrusion detection with modern web dashboards_
 
 [![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Backend-green.svg)](https://fastapi.tiangolo.com)
@@ -21,6 +22,7 @@
 <td width="50%">
 
 ### 🎯 **Core Capabilities**
+
 - **Real-time Threat Detection** with ML classification
 - **Multi-Attack Support**: DDoS, Port Scan, Brute Force, SQL Injection
 - **XGBoost Models** with 79% F1-score accuracy
@@ -31,6 +33,7 @@
 <td width="50%">
 
 ### 🖥️ **Dual Dashboard System**
+
 - **React Dashboard** - Modern, responsive UI
 - **Streamlit Dashboard** - ML monitoring & analytics
 - **5 Interactive Views**: Overview, Live Alerts, Analytics, Explainability, Threat Intel
@@ -95,11 +98,11 @@ chmod +x start-aegis.sh && ./start-aegis.sh
 
 ### 🌐 Access Points
 
-| Service | URL | Description |
-|---------|-----|-------------|
-| **React Dashboard** | http://localhost:5173 | Modern web interface |
-| **Unified Backend** | http://localhost:5000 | Express proxy + Auth |
-| **Backend API** | http://localhost:8000 | FastAPI endpoints |
+| Service               | URL                        | Description          |
+| --------------------- | -------------------------- | -------------------- |
+| **React Dashboard**   | http://localhost:5173      | Modern web interface |
+| **Unified Backend**   | http://localhost:5000      | Express proxy + Auth |
+| **Backend API**       | http://localhost:8000      | FastAPI endpoints    |
 | **API Documentation** | http://localhost:8000/docs | Interactive API docs |
 
 ### 🔑 Default Credentials
@@ -135,6 +138,7 @@ npm start
 ```
 
 The unified backend:
+
 - Runs Express on port 5000
 - Proxies Python services (IDS, Pentest) from port 8000
 - Handles authentication and routing
@@ -193,13 +197,13 @@ python -m uvicorn backend.ids.serve.app:app --reload --host 0.0.0.0 --port 8000
 <details>
 <summary><strong>Common Issues & Solutions</strong></summary>
 
-| Issue | Solution |
-|-------|----------|
-| **Port already in use** | `pkill -f uvicorn && pkill -f streamlit` |
-| **Module not found** | `pip install -r requirements.txt --force-reinstall` |
-| **Permission denied** | `chmod +x start-aegis.sh` |
-| **Python not found** | Use `py` instead of `python` on Windows |
-| **Virtual env issues** | Delete `venv` folder and recreate |
+| Issue                   | Solution                                            |
+| ----------------------- | --------------------------------------------------- |
+| **Port already in use** | `pkill -f uvicorn && pkill -f streamlit`            |
+| **Module not found**    | `pip install -r requirements.txt --force-reinstall` |
+| **Permission denied**   | `chmod +x start-aegis.sh`                           |
+| **Python not found**    | Use `py` instead of `python` on Windows             |
+| **Virtual env issues**  | Delete `venv` folder and recreate                   |
 
 </details>
 
@@ -214,13 +218,13 @@ graph TB
     B --> D[📊 React Dashboard<br/>Port 5173]
     B --> E[📈 Streamlit Dashboard<br/>Port 8501]
     B --> F[🔌 WebSocket Stream]
-    
+
     C --> G[🎯 Threat Detection]
     C --> H[📋 SHAP Explainability]
-    
+
     D --> I[👤 Modern Web UI]
     E --> J[📊 ML Analytics]
-    
+
     style B fill:#e1f5fe
     style C fill:#f3e5f5
     style D fill:#e8f5e8
@@ -234,6 +238,7 @@ graph TB
 <td width="33%">
 
 **🔙 Backend**
+
 - FastAPI + Uvicorn
 - XGBoost ML Models
 - WebSocket Streaming
@@ -243,6 +248,7 @@ graph TB
 <td width="33%">
 
 **🎨 Frontend**
+
 - React + TypeScript
 - Streamlit Analytics
 - Real-time Updates
@@ -252,6 +258,7 @@ graph TB
 <td width="33%">
 
 **🤖 ML Pipeline**
+
 - XGBoost Classifier
 - 79% F1-Score
 - Multi-Attack Detection
@@ -289,7 +296,7 @@ graph TB
 ├── 🎯 artifacts/
 │   ├── Syn/                        # 🔥 SYN flood models
 │   ├── mitm_arp/                   # 🕵️ MITM detection models
-│   └── baseline_ml_stateful/       # 📊 Ensemble models
+│   └── DoH/                        # 🌐 DNS-over-HTTPS detection models
 ├── 🌱 seed/
 │   ├── alerts.json                 # 🚨 Demo alert data
 │   └── shap_*.json                 # 🔍 SHAP explainability
@@ -353,6 +360,7 @@ Press `Ctrl+C` in the terminal running the script.
 ## 📊 Demo Mode
 
 The system runs in **demo mode** by default, which:
+
 - Generates random realistic network alerts every 2 seconds
 - Pre-loads 20 seed alerts on startup
 - Simulates various attack types (DDoS, Port Scan, Brute Force, etc.)
@@ -364,24 +372,30 @@ Perfect for demonstrations and testing!
 ## ⚡ Live Monitoring & Auto-Refresh
 
 ### Architecture Design
+
 - **Backend (Port 8000)**: Runs continuously 24/7, capturing traffic and generating alerts
 - **Dashboard (Port 5173)**: Web-based interface with 5 specialized tabs
 - **Live Alerts Tab**: Real-time threat feed with toggle-based auto-refresh
 - **Other Tabs**: Stable views for analysis without auto-reload interruptions
 
 ### Auto-Refresh Toggle (Live Alerts Tab)
+
 The **Live Alerts** tab includes an **"Enable Auto-Refresh"** checkbox:
+
 - ✅ **Enabled** (default): Automatically fetches new alerts every 2 seconds
 - ⬜ **Disabled**: Shows current alerts without automatic updates
 - Enterprise-ready design allows SOC analysts to pause monitoring for detailed investigation
 
 ### How to Use
+
 1. **Live Monitoring**: Navigate to "Live Alerts" tab, ensure "Enable Auto-Refresh" is checked
 2. **Global Refresh**: Click "🔄 Refresh Dashboard" button in sidebar (updates all tabs)
 3. **Browser Refresh**: Press F5 to reload the entire application
 
 ### Production Deployment
+
 In a real enterprise environment:
+
 - Backend connects to network sensors and runs 24/7
 - SOC analysts enable auto-refresh during active monitoring
 - Analysts can pause to investigate specific threats without losing context
@@ -395,11 +409,11 @@ In a real enterprise environment:
 
 ### 📊 Model Comparison
 
-| Model | Macro-F1 | Precision | Recall | ROC-AUC | Status |
-|-------|----------|-----------|--------|---------|--------|
-| Logistic Regression | 0.62 | 0.63 | 0.61 | 0.70 | ⚪ Baseline |
-| Random Forest | 0.75 | 0.76 | 0.74 | 0.81 | 🟡 Good |
-| **XGBoost** | **0.79** | **0.80** | **0.79** | **0.85** | 🟢 **Production** |
+| Model               | Macro-F1 | Precision | Recall   | ROC-AUC  | Status            |
+| ------------------- | -------- | --------- | -------- | -------- | ----------------- |
+| Logistic Regression | 0.62     | 0.63      | 0.61     | 0.70     | ⚪ Baseline       |
+| Random Forest       | 0.75     | 0.76      | 0.74     | 0.81     | 🟡 Good           |
+| **XGBoost**         | **0.79** | **0.80**  | **0.79** | **0.85** | 🟢 **Production** |
 
 </div>
 
@@ -410,6 +424,7 @@ In a real enterprise environment:
 <td width="50%">
 
 **🔥 Most Important Features**
+
 1. `pkt_rate` - Packets per second (0.42)
 2. `syn_ratio` - SYN packet ratio (0.31)
 3. `byte_rate` - Bytes per second (0.25)
@@ -420,8 +435,9 @@ In a real enterprise environment:
 <td width="50%">
 
 **🎭 Attack Types Detected**
+
 - 🔥 **SYN Flood** - TCP SYN attacks
-- 🕵️ **MITM ARP** - ARP spoofing attacks  
+- 🕵️ **MITM ARP** - ARP spoofing attacks
 - 🌐 **DNS Exfiltration** - Data exfiltration via DNS
 - 🚪 **Port Scanning** - Network reconnaissance
 - 💥 **DDoS** - Distributed denial of service
@@ -437,14 +453,14 @@ In a real enterprise environment:
 
 <div align="center">
 
-| Feature | Description | Status |
-|---------|-------------|--------|
-| **🚨 Severity Classification** | Critical, High, Medium, Low | ✅ Active |
-| **🎯 Confidence Scoring** | ML-based threat probability (0-1) | ✅ Active |
-| **🔍 Attack Type Detection** | 10+ attack categories | ✅ Active |
-| **🌐 Source IP Tracking** | Automatic threat actor identification | ✅ Active |
-| **📡 Protocol Analysis** | TCP, UDP, ICMP monitoring | ✅ Active |
-| **⚡ Real-time Alerts** | Sub-second detection & notification | ✅ Active |
+| Feature                        | Description                           | Status    |
+| ------------------------------ | ------------------------------------- | --------- |
+| **🚨 Severity Classification** | Critical, High, Medium, Low           | ✅ Active |
+| **🎯 Confidence Scoring**      | ML-based threat probability (0-1)     | ✅ Active |
+| **🔍 Attack Type Detection**   | 10+ attack categories                 | ✅ Active |
+| **🌐 Source IP Tracking**      | Automatic threat actor identification | ✅ Active |
+| **📡 Protocol Analysis**       | TCP, UDP, ICMP monitoring             | ✅ Active |
+| **⚡ Real-time Alerts**        | Sub-second detection & notification   | ✅ Active |
 
 </div>
 
@@ -457,6 +473,7 @@ In a real enterprise environment:
 <td width="50%">
 
 ### 🎭 **Simulation Capabilities**
+
 - **Realistic Traffic Patterns** with statistical variation
 - **Multi-Attack Scenarios** across different protocols
 - **Time-based Attack Sequences** for testing
@@ -466,6 +483,7 @@ In a real enterprise environment:
 <td width="50%">
 
 ### 📈 **Analytics & Monitoring**
+
 - **Live Performance Metrics** with model accuracy
 - **Attack Distribution Charts** by type and severity
 - **Time-series Visualization** of threat patterns
@@ -483,6 +501,7 @@ In a real enterprise environment:
 <summary><strong>🔧 Common Issues</strong></summary>
 
 ### Port Already in Use
+
 ```bash
 # Kill existing processes
 pkill -f uvicorn
@@ -495,6 +514,7 @@ taskkill /f /im node.exe
 ```
 
 ### Python/Module Issues
+
 ```bash
 # Reinstall dependencies
 source venv/bin/activate  # Linux/macOS
@@ -505,6 +525,7 @@ pip install -r requirements.txt --force-reinstall
 ```
 
 ### Permission Denied
+
 ```bash
 # Linux/macOS:
 chmod +x start-aegis.sh
@@ -514,6 +535,7 @@ chmod +x scripts/*.sh
 ```
 
 ### Virtual Environment Issues
+
 ```bash
 # Delete and recreate
 rm -rf venv  # Linux/macOS
@@ -524,6 +546,7 @@ python -m venv venv
 ```
 
 ### WSL/Ubuntu Setup
+
 ```powershell
 # In PowerShell (Windows)
 wsl --install -d Ubuntu
@@ -544,6 +567,7 @@ cd /mnt/c/path/to/aegis
 <summary><strong>🛠️ Development Setup</strong></summary>
 
 ### Backend Development
+
 ```bash
 # Install development dependencies
 pip install -r requirements.txt
@@ -560,6 +584,7 @@ uvicorn backend.ids.serve.app:app --reload --port 8000
 ```
 
 ### Frontend Development
+
 ```bash
 # React development
 cd frontend_react
@@ -572,6 +597,7 @@ streamlit run aegis_dashboard.py --server.runOnSave true
 ```
 
 ### Model Training
+
 ```bash
 # Train all models
 ./scripts/train_ids.sh
@@ -591,6 +617,7 @@ python backend/ids/models/xgb_baseline.py
 <td width="50%">
 
 ### ✅ **Completed**
+
 - [x] Real-time ML detection engine
 - [x] Dual dashboard system (React + Streamlit)
 - [x] WebSocket streaming
@@ -602,6 +629,7 @@ python backend/ids/models/xgb_baseline.py
 <td width="50%">
 
 ### 🔄 **In Progress**
+
 - [ ] Database persistence (PostgreSQL)
 - [ ] User authentication & RBAC
 - [ ] Alert correlation engine
@@ -614,6 +642,7 @@ python backend/ids/models/xgb_baseline.py
 </table>
 
 ### 🎯 **Future Enhancements**
+
 - **🤖 Automated Penetration Testing** - AI-driven security assessment
 - **💬 Security Chatbot** - Natural language threat analysis
 - **📊 Advanced Analytics** - Predictive threat modeling
@@ -633,10 +662,10 @@ MIT License - See LICENSE file for details
 
 <div align="center">
 
-**🛡️ Areej Zeb** - *Lead Developer*  
+**🛡️ Areej Zeb** - _Lead Developer_  
 [![GitHub](https://img.shields.io/badge/GitHub-Areej--zeb-black.svg)](https://github.com/Areej-zeb)
 
-*Contributions welcome! Please read our contributing guidelines.*
+_Contributions welcome! Please read our contributing guidelines._
 
 </div>
 
@@ -653,7 +682,7 @@ MIT License - See LICENSE file for details
 [![React](https://img.shields.io/badge/React-Frontend-blue.svg)](https://reactjs.org)
 [![Streamlit](https://img.shields.io/badge/Streamlit-Analytics-red.svg)](https://streamlit.io)
 
-*Special thanks to the open-source community for making this project possible.*
+_Special thanks to the open-source community for making this project possible._
 
 </div>
 
@@ -663,6 +692,6 @@ MIT License - See LICENSE file for details
 
 ### 🌟 Star this repository if you find it useful!
 
-*Help us improve Aegis IDS by reporting issues and suggesting features.*
+_Help us improve Aegis IDS by reporting issues and suggesting features._
 
 </div>

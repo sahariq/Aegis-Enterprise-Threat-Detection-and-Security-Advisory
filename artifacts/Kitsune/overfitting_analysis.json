@@ -1,0 +1,139 @@
+{
+  "generated_at": "2026-03-06T17:53:45.737470",
+  "summary": {
+    "stage1": {
+      "model_count": 7,
+      "models_with_overfitting": 0,
+      "worst_overfitting": 0.0015763696168016317
+    },
+    "stage2": {
+      "model_count": 5,
+      "models_with_overfitting": 0,
+      "worst_overfitting": 0.0
+    }
+  },
+  "stage1_details": [
+    {
+      "model": "LogisticRegression",
+      "train_accuracy": 0.9114637501258094,
+      "test_accuracy": 0.9137144390767579,
+      "train_f1": 0.9016069497781589,
+      "test_f1": 0.9040155247051799,
+      "accuracy_gap": -0.0022506889509484873,
+      "f1_gap": -0.0024085749270209567,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "DecisionTree",
+      "train_accuracy": 0.9990941725098131,
+      "test_accuracy": 0.9981213097155126,
+      "train_f1": 0.9989966928021998,
+      "test_f1": 0.9979197622585438,
+      "accuracy_gap": 0.000972862794300533,
+      "f1_gap": 0.001076930543655985,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "RandomForest",
+      "train_accuracy": 0.9986580333478713,
+      "test_accuracy": 0.9979871175523349,
+      "train_f1": 0.9985143366513148,
+      "test_f1": 0.9977734896838355,
+      "accuracy_gap": 0.0006709157955363532,
+      "f1_gap": 0.0007408469674793361,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "GradientBoosting",
+      "train_accuracy": 1.0,
+      "test_accuracy": 0.9989264626945786,
+      "train_f1": 1.0,
+      "test_f1": 0.9988112927191679,
+      "accuracy_gap": 0.0010735373054213682,
+      "f1_gap": 0.0011887072808320909,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "SVM",
+      "train_accuracy": 0.9669540711913309,
+      "test_accuracy": 0.9708803005904455,
+      "train_f1": 0.9644801846309184,
+      "test_f1": 0.9686007813630444,
+      "accuracy_gap": -0.003926229399114578,
+      "f1_gap": -0.004120596732125947,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "KNN",
+      "train_accuracy": 0.98842553762539,
+      "test_accuracy": 0.9868491680085884,
+      "train_f1": 0.9873185076272744,
+      "test_f1": 0.9856093979441997,
+      "accuracy_gap": 0.0015763696168016317,
+      "f1_gap": 0.0017091096830746944,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "NeuralNetwork",
+      "train_accuracy": 0.9729258227933036,
+      "test_accuracy": 0.9734299516908212,
+      "train_f1": 0.969832903442862,
+      "test_f1": 0.9703858809452588,
+      "accuracy_gap": -0.0005041288975176084,
+      "f1_gap": -0.0005529775023968009,
+      "overfitting_severity": "none"
+    }
+  ],
+  "stage2_details": [
+    {
+      "model": "RandomForest",
+      "train_accuracy": 1.0,
+      "test_accuracy": 1.0,
+      "train_f1": 1.0,
+      "test_f1": 1.0,
+      "accuracy_gap": 0.0,
+      "f1_gap": 0.0,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "GradientBoosting",
+      "train_accuracy": 1.0,
+      "test_accuracy": 1.0,
+      "train_f1": 1.0,
+      "test_f1": 1.0,
+      "accuracy_gap": 0.0,
+      "f1_gap": 0.0,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "XGBoost_GPU",
+      "train_accuracy": 1.0,
+      "test_accuracy": 1.0,
+      "train_f1": 1.0,
+      "test_f1": 1.0,
+      "accuracy_gap": 0.0,
+      "f1_gap": 0.0,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "KNN",
+      "train_accuracy": 1.0,
+      "test_accuracy": 1.0,
+      "train_f1": 1.0,
+      "test_f1": 1.0,
+      "accuracy_gap": 0.0,
+      "f1_gap": 0.0,
+      "overfitting_severity": "none"
+    },
+    {
+      "model": "NeuralNetwork",
+      "train_accuracy": 1.0,
+      "test_accuracy": 1.0,
+      "train_f1": 1.0,
+      "test_f1": 1.0,
+      "accuracy_gap": 0.0,
+      "f1_gap": 0.0,
+      "overfitting_severity": "none"
+    }
+  ]
+}

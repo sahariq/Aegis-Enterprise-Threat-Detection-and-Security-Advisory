@@ -3,7 +3,7 @@
  * Handles login, registration, and token management
  */
 
-const API_BASE_URL = import.meta.env.VITE_AUTH_API_BASE_URL || '';
+const API_BASE_URL = import.meta.env.VITE_AUTH_API_BASE_URL || "";
 
 class AuthService {
   constructor() {
@@ -17,9 +17,9 @@ class AuthService {
   async register(name, email, password) {
     try {
       const response = await fetch(`${API_BASE_URL}/api/auth/signup`, {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({ name, email, password }),
       });
@@ -28,24 +28,24 @@ class AuthService {
 
       if (!response.ok) {
         // Return the backend error message
-        return { 
-          success: false, 
-          error: data.message || 'Registration failed. Please try again.'
+        return {
+          success: false,
+          error: data.message || "Registration failed. Please try again.",
         };
       }
 
       // Store token and user info
       this.token = data.token;
       this.user = data.user;
-      localStorage.setItem('authToken', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
+      localStorage.setItem("authToken", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
 
       return { success: true, user: data.user };
     } catch {
       // Network error or other unexpected error
-      return { 
-        success: false, 
-        error: 'Unable to reach the server. Please try again.'
+      return {
+        success: false,
+        error: "Unable to reach the server. Please try again.",
       };
     }
   }
@@ -56,9 +56,9 @@ class AuthService {
   async login(email, password) {
     try {
       const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({ email, password }),
       });
@@ -67,24 +67,24 @@ class AuthService {
 
       if (!response.ok) {
         // Return the backend error message
-        return { 
-          success: false, 
-          error: data.message || 'Login failed. Please try again.'
+        return {
+          success: false,
+          error: data.message || "Login failed. Please try again.",
         };
       }
 
       // Store token and user info
       this.token = data.token;
       this.user = data.user;
-      localStorage.setItem('authToken', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
+      localStorage.setItem("authToken", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
 
       return { success: true, user: data.user };
     } catch {
       // Network error or other unexpected error
-      return { 
-        success: false, 
-        error: 'Unable to reach the server. Please try again.'
+      return {
+        success: false,
+        error: "Unable to reach the server. Please try again.",
       };
     }
   }
@@ -95,8 +95,8 @@ class AuthService {
   logout() {
     this.token = null;
     this.user = null;
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('user');
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("user");
   }
 
   /**
@@ -105,13 +105,13 @@ class AuthService {
   async getCurrentUser() {
     const token = this.getToken();
     if (!token) {
-      return { success: false, error: 'No token found' };
+      return { success: false, error: "No token found" };
     }
 
     try {
       const response = await fetch(`${API_BASE_URL}/auth/me`, {
         headers: {
-          'Authorization': `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
         },
       });
 
@@ -120,7 +120,7 @@ class AuthService {
       if (!response.ok) {
         // Token is invalid, clear it
         this.logout();
-        throw new Error(data.message || 'Authentication failed');
+        throw new Error(data.message || "Authentication failed");
       }
 
       this.user = data.user;
@@ -135,7 +135,7 @@ class AuthService {
    */
   getToken() {
     if (!this.token) {
-      this.token = localStorage.getItem('authToken');
+      this.token = localStorage.getItem("authToken");
     }
     return this.token;
   }
@@ -145,12 +145,12 @@ class AuthService {
    */
   getUser() {
     if (!this.user) {
-      const userStr = localStorage.getItem('user');
+      const userStr = localStorage.getItem("user");
       if (userStr) {
         try {
           this.user = JSON.parse(userStr);
         } catch (e) {
-          console.error('Failed to parse user data:', e);
+          console.error("Failed to parse user data:", e);
         }
       }
     }

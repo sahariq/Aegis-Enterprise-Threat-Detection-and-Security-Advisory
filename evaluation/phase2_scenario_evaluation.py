@@ -55,6 +55,20 @@ class Phase2ScenarioEvaluator:
         
         # Results storage
         self.results = {}
+        
+        # Auto-detect benign label (BENIGN for SYN/DoH, Benign for Kitsune)
+        self.benign_label = self._detect_benign_label()
+        print(f"   ✓ Detected benign label: '{self.benign_label}'")
+    
+    def _detect_benign_label(self) -> str:
+        """Auto-detect the benign class label (BENIGN vs Benign)"""
+        if 'BENIGN' in self.classes:
+            return 'BENIGN'
+        elif 'Benign' in self.classes:
+            return 'Benign'
+        else:
+            # Default to first class if neither found
+            return self.classes[0]
     
     def run_all_scenarios(self) -> Dict:
         """Run all 4 scenarios"""
@@ -115,7 +129,7 @@ class Phase2ScenarioEvaluator:
         print(f"\n📋 Creating benign-only sequence ({num_flows} flows)...")
         
         # Select only benign flows
-        benign_mask = self.y_test == 'BENIGN'
+        benign_mask = self.y_test == self.benign_label
         benign_X = self.X_test[benign_mask].head(num_flows)
         benign_y = self.y_test[benign_mask].head(num_flows)
         
@@ -133,7 +147,7 @@ class Phase2ScenarioEvaluator:
         confidences = [max(probs) for probs in pred_proba]
         
         # Count false positives (benign flows classified as attack)
-        false_positives = sum([1 for pred in pred_labels if pred != 'BENIGN'])
+        false_positives = sum([1 for pred in pred_labels if pred != self.benign_label])
         fp_rate = (false_positives / actual_flows) * 100
         fp_per_10k = (false_positives / actual_flows) * 10000
         
@@ -176,7 +190,7 @@ class Phase2ScenarioEvaluator:
         print(f"\n📋 Creating attack-only sequence ({num_flows} flows)...")
         
         # Select only attack flows
-        attack_mask = self.y_test != 'BENIGN'
+        attack_mask = self.y_test != self.benign_label
         attack_X = self.X_test[attack_mask].head(num_flows)
         attack_y = self.y_test[attack_mask].head(num_flows)
         
@@ -194,7 +208,7 @@ class Phase2ScenarioEvaluator:
         confidences = [max(probs) for probs in pred_proba]
         
         # Count detections
-        detected = sum([1 for pred in pred_labels if pred != 'BENIGN'])
+        detected = sum([1 for pred in pred_labels if pred != self.benign_label])
         missed = actual_flows - detected
         detection_rate = (detected / actual_flows) * 100
         
@@ -241,8 +255,8 @@ class Phase2ScenarioEvaluator:
         print(f"   - {benign_after} benign flows (post-attack stabilization)")
         
         # Build sequence
-        benign_mask = self.y_test == 'BENIGN'
-        attack_mask = self.y_test != 'BENIGN'
+        benign_mask = self.y_test == self.benign_label
+        attack_mask = self.y_test != self.benign_label
         
         # Phase 1: Benign baseline
         phase1_X = self.X_test[benign_mask].iloc[:benign_before]
@@ -279,16 +293,16 @@ class Phase2ScenarioEvaluator:
         # Find first detection in attack phase
         first_detection_idx = None
         for i in range(attack_start_idx, attack_end_idx):
-            if pred_labels[i] != 'BENIGN':
+            if pred_labels[i] != self.benign_label:
                 first_detection_idx = i
                 break
         
         detection_delay = (first_detection_idx - attack_start_idx) if first_detection_idx else attack_burst
         
         # Count alerts in each phase
-        phase1_alerts = sum([1 for i in range(benign_before) if pred_labels[i] != 'BENIGN'])
-        phase2_alerts = sum([1 for i in range(attack_start_idx, attack_end_idx) if pred_labels[i] != 'BENIGN'])
-        phase3_alerts = sum([1 for i in range(attack_end_idx, total_flows) if pred_labels[i] != 'BENIGN'])
+        phase1_alerts = sum([1 for i in range(benign_before) if pred_labels[i] != self.benign_label])
+        phase2_alerts = sum([1 for i in range(attack_start_idx, attack_end_idx) if pred_labels[i] != self.benign_label])
+        phase3_alerts = sum([1 for i in range(attack_end_idx, total_flows) if pred_labels[i] != self.benign_label])
         
         phase2_detection_rate = (phase2_alerts / attack_burst) * 100
         
@@ -342,8 +356,8 @@ class Phase2ScenarioEvaluator:
         print(f"   - Total flows: {total_flows}")
         print(f"   - Attack spacing: 1 attack every {attack_spacing} flows")
         
-        benign_mask = self.y_test == 'BENIGN'
-        attack_mask = self.y_test != 'BENIGN'
+        benign_mask = self.y_test == self.benign_label
+        attack_mask = self.y_test != self.benign_label
         
         benign_pool = self.X_test[benign_mask]
         attack_pool = self.X_test[attack_mask]
@@ -365,7 +379,7 @@ class Phase2ScenarioEvaluator:
                 # Insert benign flow
                 if benign_idx < len(benign_pool):
                     sequence_X.append(benign_pool.iloc[benign_idx])
-                    sequence_y_true.append('BENIGN')
+                    sequence_y_true.append(self.benign_label)
                     benign_idx += 1
         
         sequence_X = pd.DataFrame(sequence_X).reset_index(drop=True)
@@ -384,7 +398,7 @@ class Phase2ScenarioEvaluator:
         # Count detections
         detected_attacks = 0
         for i, true_label in enumerate(sequence_y_true):
-            if true_label == 'ATTACK' and pred_labels[i] != 'BENIGN':
+            if true_label == 'ATTACK' and pred_labels[i] != self.benign_label:
                 detected_attacks += 1
         
         detection_rate = (detected_attacks / actual_attack_count) * 100 if actual_attack_count > 0 else 0
@@ -423,7 +437,7 @@ class Phase2ScenarioEvaluator:
     def _plot_mixed_timeline(self, predictions: List[str], attack_start: int, attack_end: int, scenario_name: str):
         """Plot timeline showing when alerts occurred"""
         # Create binary alert timeline (0 = benign, 1 = alert)
-        alert_timeline = [0 if pred == 'BENIGN' else 1 for pred in predictions]
+        alert_timeline = [0 if pred == self.benign_label else 1 for pred in predictions]
         
         plt.figure(figsize=(14, 6))
         

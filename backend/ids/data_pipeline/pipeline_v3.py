@@ -1,6 +1,9 @@
 """
 Aegis IDS - Advanced Preprocessing Pipeline v3
 
+Handles Syn DDoS and MITM ARP datasets.
+DoH (DNS-over-HTTPS) is handled by its own dedicated pipeline.
+
 Key Improvements:
 1. Uses actual dataset column names (SYN_FEATURES, MITM_FEATURES)
 2. Aggressive downsampling + SMOTE strategy for severe imbalance
@@ -55,7 +58,7 @@ from tqdm import tqdm
 import warnings
 warnings.filterwarnings('ignore')
 
-from backend.ids.schemas import SYN_FEATURES, MITM_FEATURES, DNS_STATELESS_FEATURES, DNS_STATEFUL_FEATURES, LABELS
+from backend.ids.schemas import SYN_FEATURES, MITM_FEATURES, LABELS
 
 # =============================================================================
 # Configuration
@@ -122,65 +125,6 @@ def load_mitm_datasets() -> pd.DataFrame:
     return combined_df
 
 
-def load_dns_datasets(feature_type: str) -> pd.DataFrame:
-    """Load and combine all DNS exfiltration datasets (stateless or stateful)"""
-    dns_dir = RAW_DIR / "CIC-Bell-DNS-EXF-2021"
-    
-    if not dns_dir.exists():
-        raise FileNotFoundError(f"DNS dataset directory not found: {dns_dir}")
-    
-    pattern = f"{feature_type}_features-*.csv"
-    print(f"  📂 Loading DNS {feature_type} features from {dns_dir.name}...")
-    
-    all_dfs = []
-    # Only load Attack_heavy_Benign and Attack_Light_Benign folders
-    # Skip standalone Benign/ folder since benign samples are already in excess (61%)
-    folders = ["Attack_heavy_Benign", "Attack_Light_Benign"]
-    
-    for folder in folders:
-        folder_path = dns_dir / folder
-        if not folder_path.exists():
-            print(f"    ⚠️  Folder not found: {folder}")
-            continue
-        
-        subfolders = ["Attacks", "Benign"] if folder != "Benign" else ["."]
-        
-        for subfolder in subfolders:
-            if subfolder == ".":
-                search_path = folder_path
-                label = "BENIGN"
-            else:
-                search_path = folder_path / subfolder
-                label = "DNS_EXFILTRATION" if subfolder == "Attacks" else "BENIGN"
-            
-            if not search_path.exists():
-                continue
-            
-            csv_files = list(search_path.glob(pattern))
-            if csv_files:
-                print(f"    📁 {folder}/{subfolder if subfolder != '.' else ''}: {len(csv_files)} files")
-                for csv_file in csv_files:
-                    df = pd.read_csv(csv_file, low_memory=False)
-                    df['label'] = label
-                    all_dfs.append(df)
-    
-    if not all_dfs:
-        raise FileNotFoundError(f"No {feature_type} CSV files found")
-    
-    combined = pd.concat(all_dfs, ignore_index=True)
-    
-    if 'timestamp' in combined.columns:
-        combined = combined.drop(columns=['timestamp'])
-    
-    print(f"  ✓ Combined total: {len(combined):,} records")
-    label_dist = combined['label'].value_counts()
-    for label, count in label_dist.items():
-        pct = (count / len(combined)) * 100
-        print(f"     {label:20s}: {count:8,} ({pct:5.2f}%)")
-    
-    return combined
-
-
 # =============================================================================
 # Data Cleaning
 # =============================================================================
@@ -211,11 +155,9 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     df[numeric_cols] = df[numeric_cols].replace([np.inf, -np.inf], np.nan)
     df = df.dropna()
     
-    # DON'T remove duplicates for DNS - repetitive patterns are real traffic!
-    # Duplicates in DNS exfiltration are FEATURES, not noise
     dups = df.duplicated().sum()
     if dups > 0:
-        print(f"    ℹ️  Found {dups:,} duplicate rows (keeping them - they represent real patterns)")
+        print(f"    ℹ️  Found {dups:,} duplicate rows")
     
     removed = initial_count - len(df)
     pct = (removed / initial_count) * 100 if initial_count > 0 else 0
@@ -319,35 +261,6 @@ def select_features_mitm(df: pd.DataFrame) -> pd.DataFrame:
     result_df = df[available_features + [label_col]].copy()
     result_df.rename(columns={label_col: 'Label'}, inplace=True)
     
-    return result_df
-
-
-def select_features_dns(df: pd.DataFrame, feature_type: str) -> pd.DataFrame:
-    """Select DNS features (stateless or stateful) + label"""
-    print(f"\n  ⚙️  Selecting DNS {feature_type} features...")
-    
-    if 'label' not in df.columns:
-        raise ValueError("Label column not found in DNS dataset")
-    
-    feature_list = DNS_STATELESS_FEATURES if feature_type == 'stateless' else DNS_STATEFUL_FEATURES
-    
-    available_features = []
-    missing_features = []
-    
-    for feat in feature_list:
-        if feat in df.columns:
-            available_features.append(feat)
-        else:
-            missing_features.append(feat)
-    
-    if missing_features:
-        print(f"    ⚠️  Missing {len(missing_features)} features:")
-        for feat in missing_features[:5]:
-            print(f"       - {feat}")
-    
-    print(f"    ✓ Selected {len(available_features)}/{len(feature_list)} features + label")
-    
-    result_df = df[available_features + ['label']].copy()
     return result_df
 
 
@@ -637,7 +550,7 @@ def save_processed_data(train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: p
         },
         "preprocessing": {
             "normalization": normalization_method,
-            "imbalance_handling": "Natural distribution (no SMOTE for DNS)" if 'dns' in dataset_name else "RandomUnderSampler + SMOTE",
+            "imbalance_handling": "RandomUnderSampler + SMOTE",
             "max_samples": MAX_SAMPLES,
             "target_ratio": TARGET_RATIO,
             "random_state": RANDOM_STATE
@@ -788,80 +701,6 @@ def process_mitm_dataset():
     print(f"{'='*80}\n")
 
 
-def process_dns_dataset(feature_type: str):
-    """Process DNS Exfiltration dataset (stateless or stateful)"""
-    dataset_name = f"dns_{feature_type}"
-    print(f"\n{'='*80}")
-    print(f"📊 PROCESSING DNS EXFILTRATION DATASET ({feature_type.upper()})")
-    print(f"{'='*80}")
-    
-    # 1. Load
-    print("\n1️⃣ Loading data...")
-    df = load_dns_datasets(feature_type)
-    
-    # 2. Select features
-    print("\n2️⃣ Selecting features...")
-    df = select_features_dns(df, feature_type)
-    
-    # 3. Clean
-    print("\n3️⃣ Cleaning data...")
-    df = clean_data(df)
-    
-    feature_cols = [col for col in df.columns if col != 'label']
-    print(f"    ✓ Using {len(feature_cols)} features")
-    
-    # 4. Skip SMOTE for DNS datasets - preserve natural distribution
-    print("\n4️⃣ Handling class distribution...")
-    X = df[feature_cols]
-    y = df['label']
-    
-    # Compute original class weights
-    class_weights_original = compute_class_weights_dict(y)
-    
-    label_counts = y.value_counts()
-    print(f"    📊 Original distribution:")
-    for label, count in label_counts.items():
-        print(f"       {label:20s}: {count:8,}")
-    
-    # DNS exfiltration has natural ~61% BENIGN / 39% EXFIL ratio
-    # SMOTE + scale_pos_weight conflict causes severe attack-bias
-    # Solution: Keep natural distribution and let XGBoost handle imbalance via scale_pos_weight
-    print("\n    ℹ️  Skipping SMOTE for DNS dataset (preserving natural class distribution)")
-    print("    💡 XGBoost will handle imbalance via scale_pos_weight computed from actual train data")
-    df_balanced = df.copy()
-    
-    # 5. Split data with natural distribution
-    print("\n5️⃣ Splitting data...")
-    train_df, val_df, test_df = split_data(df_balanced, feature_cols)
-    
-    # Compute class weights from actual training data (NOT original full dataset)
-    class_weights_balanced = compute_class_weights_dict(train_df['label'])
-    
-    print(f"\n    📊 Training set distribution:")
-    train_counts = train_df['label'].value_counts()
-    for label, count in train_counts.items():
-        print(f"       {label:20s}: {count:8,}")
-    
-    # 6. Skip normalization for DNS datasets
-    # Tree-based models (XGBoost) don't need normalized features
-    # Normalization destroys discriminative power by collapsing distinct ranges
-    print("\n6️⃣ Skipping normalization for DNS dataset...")
-    print("    💡 Tree models split on thresholds, not distances")
-    print("    💡 Preserving original feature ranges for better separability")
-    scaler = None
-    
-    # 7. Save
-    print("\n7️⃣ Saving...")
-    save_processed_data(
-        train_df, val_df, test_df, dataset_name, feature_cols,
-        class_weights_original, class_weights_balanced, scaler
-    )
-    
-    print(f"\n{'='*80}")
-    print(f"✅ DNS {feature_type.upper()} DATASET PREPROCESSING COMPLETE!")
-    print(f"{'='*80}\n")
-
-
 # =============================================================================
 # Main
 # =============================================================================
@@ -870,7 +709,7 @@ def main():
     parser = argparse.ArgumentParser(description="Aegis IDS Advanced Preprocessing Pipeline v3")
     parser.add_argument("--all", action="store_true", help="Process all datasets")
     parser.add_argument("--dataset", type=str, 
-                       choices=['Syn', 'mitm_arp', 'dns_stateless', 'dns_stateful', 'dns'], 
+                       choices=['Syn', 'mitm_arp'], 
                        help="Process specific dataset")
     args = parser.parse_args()
     
@@ -886,8 +725,6 @@ def main():
     if args.all:
         process_syn_dataset()
         process_mitm_dataset()
-        process_dns_dataset('stateless')
-        process_dns_dataset('stateful')
     
     elif args.dataset == 'Syn':
         process_syn_dataset()
@@ -895,22 +732,12 @@ def main():
     elif args.dataset == 'mitm_arp':
         process_mitm_dataset()
     
-    elif args.dataset == 'dns_stateless':
-        process_dns_dataset('stateless')
-    
-    elif args.dataset == 'dns_stateful':
-        process_dns_dataset('stateful')
-    
-    elif args.dataset == 'dns':
-        process_dns_dataset('stateless')
-        process_dns_dataset('stateful')
-    
     else:
-        print("❌ Please specify --all or --dataset <Syn|mitm_arp|dns_stateless|dns_stateful|dns>")
+        print("❌ Please specify --all or --dataset <Syn|mitm_arp>")
         print("\nUsage:")
         print("  python -m backend.ids.data_pipeline.pipeline_v3 --all")
-        print("  python -m backend.ids.data_pipeline.pipeline_v3 --dataset dns")
-        print("  python -m backend.ids.data_pipeline.pipeline_v3 --dataset dns_stateless")
+        print("  python -m backend.ids.data_pipeline.pipeline_v3 --dataset Syn")
+        print("  python -m backend.ids.data_pipeline.pipeline_v3 --dataset mitm_arp")
         return
     
     print("\n" + "="*80)

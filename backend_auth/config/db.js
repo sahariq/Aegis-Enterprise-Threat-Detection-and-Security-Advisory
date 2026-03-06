@@ -26,10 +26,10 @@ export const connectDB = async () => {
     if (!mongoUri || mongoUri.trim() === "") {
       throw new Error("MONGO_URI not configured");
     }
-    
+
     await mongoose.connect(mongoUri, {
       dbName: "aegis",
-      serverSelectionTimeoutMS: 5000 // 5 second timeout
+      serverSelectionTimeoutMS: 5000, // 5 second timeout
     });
     console.log("✅ MongoDB connected successfully");
   } catch (error) {
@@ -41,4 +41,3 @@ export const connectDB = async () => {
     // Don't exit—allow fallback auth to work
   }
 };
-

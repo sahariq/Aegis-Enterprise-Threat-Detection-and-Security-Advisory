@@ -14,6 +14,20 @@ This evaluation framework implements a **3-phase testing strategy** to comprehen
 | **2. Scenario-Based**         | Behavior over time             | Flows arranged in sequences (benign → attack → benign) | Alerts over time, detection delay, false alerts |
 | **3. System-Level (Backend)** | End-to-end Aegis pipeline      | Batches of flows sent via API to backend               | Alert generation, stability, inference speed    |
 
+### Supported Models
+
+The evaluation pipeline supports both **binary** and **multi-class** classification models:
+
+- **Binary Models** (SYN, DoH):
+  - 2 classes: `BENIGN` vs `Attack`
+  - Standard ROC-AUC and PR curves
+  - Threshold sweep analysis available
+- **Multi-Class Models** (Kitsune):
+  - 4 classes: `Benign`, `ARP_MitM`, `SSL_Renegotiation`, `OS_Scan`
+  - One-vs-Rest (OvR) ROC-AUC curves
+  - Per-class precision/recall metrics
+  - **See [KITSUNE_EVALUATION.md](KITSUNE_EVALUATION.md) for detailed Kitsune evaluation guide**
+
 ---
 
 ## 🔷 PHASE 1 — DATASET-LEVEL TESTING (Classic ML Testing)

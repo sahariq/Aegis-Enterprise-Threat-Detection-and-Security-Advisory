@@ -337,13 +337,13 @@ def load_dataset_splits(dataset_name: str, use_sequences: bool = False, sequence
     if has_val_split:
         val_df = pd.read_parquet(val_path)
     else:
-        # Split test into val/test for DNS datasets
+        # No val split (80/20 mode) — carve 10% from train for early stopping
         from sklearn.model_selection import train_test_split
-        val_df, test_df = train_test_split(
-            test_df, test_size=0.5, random_state=42,
-            stratify=test_df['label']
+        train_df, val_df = train_test_split(
+            train_df, test_size=0.1, random_state=42,
+            stratify=train_df['label']
         )
-        print(f"   ⚠️  No val split found, created from test (50/50)")
+        print(f"   ⚠️  No val.parquet — carved 10% from train for early stopping")
     
     # Load metadata
     with open(dataset_dir / "metadata.json", "r") as f:

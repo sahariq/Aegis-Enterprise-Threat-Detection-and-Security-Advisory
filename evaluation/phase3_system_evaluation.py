@@ -50,8 +50,22 @@ class Phase3SystemEvaluator:
         # Check backend health
         self._check_backend_health()
         
+        # Auto-detect benign label (BENIGN for SYN/DoH, Benign for Kitsune)
+        self.benign_label = self._detect_benign_label()
+        print(f"   ✓ Detected benign label: '{self.benign_label}'")
+        
         # Results storage
         self.results = {}
+    
+    def _detect_benign_label(self) -> str:
+        """Auto-detect the benign class label (BENIGN vs Benign)"""
+        if 'BENIGN' in self.y_test.values:
+            return 'BENIGN'
+        elif 'Benign' in self.y_test.values:
+            return 'Benign'
+        else:
+            # Default to most common label (likely benign)
+            return self.y_test.mode()[0]
     
     def _check_backend_health(self):
         """Verify backend is running"""
@@ -131,7 +145,7 @@ class Phase3SystemEvaluator:
         print(f"\n📋 Processing benign-only batch ({batch_size} flows)...")
         
         # Select benign flows
-        benign_mask = self.y_test == 'BENIGN'
+        benign_mask = self.y_test == self.benign_label
         benign_batch = self.X_test[benign_mask].head(batch_size)
         
         # Prepare batch for API
@@ -153,7 +167,7 @@ class Phase3SystemEvaluator:
                 predictions = result.get('predictions', [])
                 
                 # Count alerts
-                attack_count = sum([1 for p in predictions if p.get('label') != 'BENIGN'])
+                attack_count = sum([1 for p in predictions if p.get('label') != self.benign_label])
                 
                 print(f"\n📊 Results:")
                 print(f"   Batch Size: {batch_size}")
@@ -197,7 +211,7 @@ class Phase3SystemEvaluator:
         print(f"\n📋 Processing attack-only batch ({batch_size} flows)...")
         
         # Select attack flows
-        attack_mask = self.y_test != 'BENIGN'
+        attack_mask = self.y_test != self.benign_label
         attack_batch = self.X_test[attack_mask].head(batch_size)
         
         # Prepare batch for API
@@ -219,7 +233,7 @@ class Phase3SystemEvaluator:
                 predictions = result.get('predictions', [])
                 
                 # Count detections
-                detected = sum([1 for p in predictions if p.get('label') != 'BENIGN'])
+                detected = sum([1 for p in predictions if p.get('label') != self.benign_label])
                 detection_rate = (detected / batch_size) * 100
                 
                 print(f"\n📊 Results:")
@@ -269,8 +283,8 @@ class Phase3SystemEvaluator:
         print(f"   Attack: {attack_count} ({attack_ratio*100:.0f}%)")
         
         # Select flows
-        benign_mask = self.y_test == 'BENIGN'
-        attack_mask = self.y_test != 'BENIGN'
+        benign_mask = self.y_test == self.benign_label
+        attack_mask = self.y_test != self.benign_label
         
         benign_batch = self.X_test[benign_mask].head(benign_count)
         attack_batch = self.X_test[attack_mask].head(attack_count)
@@ -298,7 +312,7 @@ class Phase3SystemEvaluator:
                 predictions = result.get('predictions', [])
                 
                 # Count alerts
-                alerts = sum([1 for p in predictions if p.get('label') != 'BENIGN'])
+                alerts = sum([1 for p in predictions if p.get('label') != self.benign_label])
                 
                 print(f"\n📊 Results:")
                 print(f"   Batch Size: {batch_size}")
@@ -420,7 +434,7 @@ class Phase3SystemEvaluator:
         print(f"\n📋 Testing alert generation system...")
         
         # Send attack flows to trigger alerts
-        attack_mask = self.y_test != 'BENIGN'
+        attack_mask = self.y_test != self.benign_label
         attack_batch = self.X_test[attack_mask].head(50)
         batch_data = attack_batch.to_dict('records')
         

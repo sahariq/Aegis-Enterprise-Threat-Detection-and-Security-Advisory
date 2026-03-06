@@ -213,7 +213,7 @@ def get_model_status():
     return {
         "syn_loaded": models.syn_xgb is not None,
         "mitm_loaded": models.mitm_xgb is not None,
-        "dns_loaded": models.dns_ensemble is not None
+        "doh_loaded": models.doh_stacked_rf is not None
     }
 
 
@@ -243,7 +243,7 @@ def mock_overview():
 @app.get("/api/detection/live")
 def get_live_detections(
     n: int = Query(10, description="Number of detections to generate"),
-    attack_type: Optional[str] = Query(None, description="Specific attack type: Syn, mitm_arp, dns_exfiltration, or all")
+    attack_type: Optional[str] = Query(None, description="Specific attack type: Syn, mitm_arp, doh, or all")
 ):
     """Generate live detections using real ML models on test datasets."""
     attack_types = None
@@ -388,15 +388,15 @@ async def get_explainability(detection_id: str):
             attack_type = "mitm_arp"
             shap_file_name = "shap_mitm_arp_example.json"
             model_name = "MITM ARP Spoofing Detection (XGBoost + CNN-LSTM)"
-        elif detection_id_lower.startswith("dns_exfiltration_") or detection_id_lower.startswith("dns_"):
-            attack_type = "dns"
-            shap_file_name = "shap_example.json"  # DNS uses the existing file
-            model_name = "DNS Exfiltration Ensemble (RF+KNN+DT+ET)"
+        elif detection_id_lower.startswith("doh_") or detection_id_lower.startswith("dns_"):
+            attack_type = "doh"
+            shap_file_name = "shap_doh_example.json"
+            model_name = "DoH Detection — Balanced Stacked RF (3-class)"
         else:
-            # Fallback to DNS example for unknown types
-            attack_type = "dns"
-            shap_file_name = "shap_example.json"
-            model_name = "DNS Exfiltration Ensemble (RF+KNN+DT+ET)"
+            # Fallback to DoH example for unknown types
+            attack_type = "doh"
+            shap_file_name = "shap_doh_example.json"
+            model_name = "DoH Detection — Balanced Stacked RF (3-class)"
         
         # Load appropriate SHAP file
         # Try multiple possible paths (relative to current file location)
@@ -563,7 +563,7 @@ async def ws_alerts(websocket: WebSocket):
 # ---------------------------------------------------------------------
 @app.get("/api/evaluation/phase1/{attack_type}")
 async def run_phase1_evaluation(
-    attack_type: str = PathParam(..., description="Attack type: Syn, mitm_arp, or dns_exfiltration")
+    attack_type: str = PathParam(..., description="Attack type: Syn, mitm_arp, or doh")
 ):
     """
     Phase 1: Dataset-Level Evaluation
@@ -576,7 +576,7 @@ async def run_phase1_evaluation(
         model_paths = {
             "Syn": ("artifacts/Syn/xgb_baseline.joblib", "datasets/processed/Syn/test.parquet"),
             "mitm_arp": ("artifacts/mitm_arp/xgb_baseline.joblib", "datasets/processed/mitm_arp/test.parquet"),
-            "dns_exfiltration": ("artifacts/baseline_ml_stateful/ensemble_model.joblib", "datasets/processed/baseline_ml_stateful/processed_data.parquet")
+            "doh": ("artifacts/DoH/stacked_rf_model.joblib", "datasets/processed/DoH/test.parquet")
         }
         
         if attack_type not in model_paths:
@@ -605,7 +605,7 @@ async def run_phase1_evaluation(
 
 @app.get("/api/evaluation/phase2/{attack_type}")
 async def run_phase2_evaluation(
-    attack_type: str = PathParam(..., description="Attack type: Syn, mitm_arp, or dns_exfiltration"),
+    attack_type: str = PathParam(..., description="Attack type: Syn, mitm_arp, or doh"),
     scenario: Optional[str] = Query(None, description="Scenario: all_benign, pure_attack, mixed_timeline, stealth_slow")
 ):
     """
@@ -618,7 +618,7 @@ async def run_phase2_evaluation(
         model_paths = {
             "Syn": ("artifacts/Syn/xgb_baseline.joblib", "datasets/processed/Syn/test.parquet"),
             "mitm_arp": ("artifacts/mitm_arp/xgb_baseline.joblib", "datasets/processed/mitm_arp/test.parquet"),
-            "dns_exfiltration": ("artifacts/baseline_ml_stateful/ensemble_model.joblib", "datasets/processed/baseline_ml_stateful/processed_data.parquet")
+            "doh": ("artifacts/DoH/stacked_rf_model.joblib", "datasets/processed/DoH/test.parquet")
         }
         
         if attack_type not in model_paths:
@@ -667,7 +667,7 @@ async def run_phase2_evaluation(
 
 @app.get("/api/evaluation/phase3/batch")
 async def run_phase3_batch_test(
-    attack_type: str = Query(..., description="Attack type: Syn, mitm_arp, or dns_exfiltration"),
+    attack_type: str = Query(..., description="Attack type: Syn, mitm_arp, or doh"),
     batch_size: int = Query(100, description="Number of flows to process"),
     test_type: str = Query("mixed", description="Test type: benign, attack, or mixed")
 ):
@@ -734,11 +734,11 @@ async def get_evaluation_summary():
                 "endpoint": "/api/evaluation/phase3/batch"
             }
         },
-        "attack_types": ["Syn", "mitm_arp", "dns_exfiltration", "all"],
+        "attack_types": ["Syn", "mitm_arp", "doh", "all"],
         "models_loaded": {
             "syn": models.syn_xgb is not None,
             "mitm": models.mitm_xgb is not None,
-            "dns": models.dns_ensemble is not None
+            "doh": models.doh_stacked_rf is not None
         }
     }
 

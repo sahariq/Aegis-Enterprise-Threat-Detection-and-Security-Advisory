@@ -47,7 +47,7 @@ from tqdm import tqdm
 import warnings
 warnings.filterwarnings('ignore')
 
-from backend.ids.schemas import FEATURES, LABELS
+from backend.ids.schemas import FEATURES, LABELS, SYN_FEATURES
 
 # =============================================================================
 # Configuration
@@ -57,11 +57,14 @@ ROOT = Path(__file__).resolve().parents[3]
 RAW_DIR = ROOT / "datasets" / "raw"
 PROCESSED_DIR = ROOT / "datasets" / "processed"
 
-TRAIN_SIZE = 0.70
-VAL_SIZE = 0.15
-TEST_SIZE = 0.15
+TRAIN_SIZE = 0.80
+VAL_SIZE = 0.00
+TEST_SIZE = 0.20
 RANDOM_STATE = 42
 SMOTE_RATIO = 0.5
+
+# Maximum samples per class for balancing (matches external SYN model approach)
+MAX_PER_CLASS = 50_000
 
 # =============================================================================
 # Dataset Auto-Discovery
@@ -427,8 +430,8 @@ def map_labels(df: pd.DataFrame, dataset_name: str) -> pd.DataFrame:
 # =============================================================================
 
 def split_data(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Split into train/val/test sets"""
-    print("5️⃣ Splitting data...")
+    """Split into train/test sets (80/20). Returns (train_df, empty_val_df, test_df)."""
+    print("5️⃣ Splitting data (80/20)...")
     
     # DNS datasets: feature columns are everything except label and attack_type
     label_columns = ['label', 'Label', 'attack_type']
@@ -448,40 +451,29 @@ def split_data(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFra
     if len(class_counts) == 0:
         raise ValueError("No valid labels found in dataset")
     
-    # Handle stratification
+    # Handle stratification — 80/20 split, no validation set
     try:
-        # First split: train + (val+test)
-        X_train, X_temp, y_train, y_temp = train_test_split(
-            X, y, test_size=(VAL_SIZE + TEST_SIZE), random_state=RANDOM_STATE, stratify=y
-        )
-        
-        # Second split: val + test
-        relative_test_size = TEST_SIZE / (VAL_SIZE + TEST_SIZE)
-        X_val, X_test, y_val, y_test = train_test_split(
-            X_temp, y_temp, test_size=relative_test_size, random_state=RANDOM_STATE, stratify=y_temp
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=y
         )
     except ValueError as e:
-        # If stratification fails (too few samples), split without stratify
         print(f"  ⚠️  Stratification failed: {e}. Splitting without stratify.")
-        X_train, X_temp, y_train, y_temp = train_test_split(
-            X, y, test_size=(VAL_SIZE + TEST_SIZE), random_state=RANDOM_STATE
-        )
-        X_val, X_test, y_val, y_test = train_test_split(
-            X_temp, y_temp, test_size=TEST_SIZE / (VAL_SIZE + TEST_SIZE), random_state=RANDOM_STATE
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE
         )
     
     # Combine back into DataFrames
     train_df = X_train.copy()
     train_df['label'] = y_train
     
-    val_df = X_val.copy()
-    val_df['label'] = y_val
+    # Empty val DataFrame (kept for API compatibility)
+    val_df = pd.DataFrame(columns=train_df.columns)
     
     test_df = X_test.copy()
     test_df['label'] = y_test
     
     print(f"  ✓ Train: {len(train_df):,} samples ({TRAIN_SIZE*100:.0f}%)")
-    print(f"  ✓ Val:   {len(val_df):,} samples ({VAL_SIZE*100:.0f}%)")
+    print(f"  ✓ Val:   0 samples (no validation split — 80/20 mode)")
     print(f"  ✓ Test:  {len(test_df):,} samples ({TEST_SIZE*100:.0f}%)")
     
     return train_df, val_df, test_df
@@ -504,8 +496,9 @@ def normalize_features(train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: pd
     # Fit on training data only
     train_df[feature_columns] = scaler.fit_transform(train_df[feature_columns])
     
-    # Transform val and test
-    val_df[feature_columns] = scaler.transform(val_df[feature_columns])
+    # Transform val and test (skip empty val)
+    if len(val_df) > 0:
+        val_df[feature_columns] = scaler.transform(val_df[feature_columns])
     test_df[feature_columns] = scaler.transform(test_df[feature_columns])
     
     print("  ✓ Features normalized (mean=0, std=1)")
@@ -544,7 +537,7 @@ def handle_imbalance(X: pd.DataFrame, y: pd.Series) -> Tuple[pd.DataFrame, pd.Se
 # =============================================================================
 
 def save_processed_data(train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: pd.DataFrame, 
-                       dataset_name: str, y_train_balanced: pd.Series):
+                       dataset_name: str, y_train_balanced: pd.Series, feature_list=None):
     """Save processed data to parquet files"""
     print("8️⃣ Saving processed data...")
     
@@ -553,17 +546,31 @@ def save_processed_data(train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: p
     
     # Save parquet files
     train_df.to_parquet(output_dir / "train.parquet", index=False)
-    val_df.to_parquet(output_dir / "val.parquet", index=False)
+    if len(val_df) > 0:
+        val_df.to_parquet(output_dir / "val.parquet", index=False)
+    else:
+        # Remove stale val file if it exists from a previous run
+        val_path = output_dir / "val.parquet"
+        if val_path.exists():
+            val_path.unlink()
     test_df.to_parquet(output_dir / "test.parquet", index=False)
     
+    # Determine features to record in metadata
+    saved_features = feature_list if feature_list else FEATURES
+    
     # Save metadata
+    val_label_dist = {}
+    if len(val_df) > 0:
+        val_label_dist = {k: int(v) for k, v in val_df['label'].value_counts().items()}
+    
     metadata = {
         "dataset_name": dataset_name,
-        "features": FEATURES,
+        "features": saved_features,
         "labels": LABELS,
+        "split_ratio": f"{TRAIN_SIZE}/{VAL_SIZE}/{TEST_SIZE}",
         "label_distribution": {
             "train": {k: int(v) for k, v in y_train_balanced.value_counts().items()},
-            "val": {k: int(v) for k, v in val_df['label'].value_counts().items()},
+            "val": val_label_dist,
             "test": {k: int(v) for k, v in test_df['label'].value_counts().items()}
         },
         "sizes": {
@@ -585,7 +592,10 @@ def save_processed_data(train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: p
     
     print(f"  ✓ Saved to {output_dir}/")
     print(f"    - train.parquet ({len(train_df):,} records)")
-    print(f"    - val.parquet ({len(val_df):,} records)")
+    if len(val_df) > 0:
+        print(f"    - val.parquet ({len(val_df):,} records)")
+    else:
+        print(f"    - val.parquet (skipped — 80/20 mode)")
     print(f"    - test.parquet ({len(test_df):,} records)")
     print(f"    - metadata.json\n")
 
@@ -610,34 +620,133 @@ def preprocess_dataset(dataset_path: Path) -> None:
     print("\n2️⃣ Cleaning data...")
     df = clean_data(df)
     
-    # 3. Engineer features
-    print("\n3️⃣ Engineering features...")
-    df = engineer_features(df, dataset_name)
+    # =========================================================================
+    # SYN dataset: use original CIC features directly (matching external model)
+    # instead of engineering synthetic features from them.
+    # =========================================================================
+    is_syn = dataset_name.lower() == 'syn'
     
-    # 4. Map labels
-    print("\n4️⃣ Mapping labels...")
-    df = map_labels(df, dataset_name)
-    
-    # 5. Split data
-    print()
-    train_df, val_df, test_df = split_data(df)
-    
-    # 6. Normalize
-    print()
-    train_df, val_df, test_df = normalize_features(train_df, val_df, test_df)
-    
-    # 7. Handle imbalance (train only)
-    print()
-    X_train = train_df[FEATURES]
-    y_train = train_df['label']
-    X_train_balanced, y_train_balanced = handle_imbalance(X_train, y_train)
-    
-    train_df_balanced = pd.DataFrame(X_train_balanced, columns=FEATURES)
-    train_df_balanced['label'] = y_train_balanced
-    
-    # 8. Save
-    print()
-    save_processed_data(train_df_balanced, val_df, test_df, dataset_name, y_train_balanced)
+    if is_syn:
+        print("\n3️⃣ SYN mode — using original CIC-DDoS2019 features directly...")
+        
+        # The raw CSV has 88 columns with original CIC feature names.
+        # We use the SYN_FEATURES list (30 features) which are column names
+        # already present in the raw data.
+        available_syn_features = [f for f in SYN_FEATURES if f in df.columns]
+        missing = set(SYN_FEATURES) - set(available_syn_features)
+        if missing:
+            print(f"  ⚠️  Missing SYN features (will be zeroed): {missing}")
+        
+        feature_list = available_syn_features
+        
+        # Keep only features + Label
+        keep_cols = feature_list + ['Label']
+        df = df[[c for c in keep_cols if c in df.columns]].copy()
+        
+        # 4. Map labels  (Syn → DDoS_SYN, BENIGN → BENIGN)
+        print("\n4️⃣ Mapping labels...")
+        df['label'] = df['Label'].map({'Syn': 'DDoS_SYN', 'BENIGN': 'BENIGN'}).fillna('unknown')
+        df = df[df['label'] != 'unknown']
+        df = df.drop(columns=['Label'], errors='ignore')
+        
+        label_dist = df['label'].value_counts()
+        print(f"  ✓ Mapped to {len(label_dist)} classes: {list(label_dist.index)}")
+        for label, count in label_dist.items():
+            print(f"    {label:15s}: {count:,} samples")
+        
+        # 4a. De-duplicate: drop rows with identical feature vectors BEFORE
+        #     splitting so the same flow pattern cannot appear in both train
+        #     and test (prevents data leakage).
+        n_before = len(df)
+        df = df.drop_duplicates(subset=feature_list, keep='first')
+        n_after = len(df)
+        print(f"\n4a️⃣ De-duplication: {n_before:,} → {n_after:,} rows "
+              f"(removed {n_before - n_after:,} duplicates, {(n_before - n_after)/n_before*100:.1f}%)")
+        for label, count in df['label'].value_counts().items():
+            print(f"    {label:15s}: {count:,} unique rows")
+        
+        # 4b. Balance classes (same approach as external SYN model)
+        print(f"\n4b️⃣ Balancing classes (max {MAX_PER_CLASS:,} per class)...")
+        benign_df = df[df['label'] == 'BENIGN']
+        attack_df = df[df['label'] == 'DDoS_SYN']
+        n_per_class = min(MAX_PER_CLASS, len(benign_df), len(attack_df))
+        
+        benign_sample = benign_df.sample(n=n_per_class, random_state=RANDOM_STATE)
+        attack_sample = attack_df.sample(n=n_per_class, random_state=RANDOM_STATE)
+        df = pd.concat([benign_sample, attack_sample], ignore_index=True)
+        df = df.sample(frac=1, random_state=RANDOM_STATE).reset_index(drop=True)
+        
+        print(f"  ✓ Balanced: {n_per_class:,} BENIGN + {n_per_class:,} DDoS_SYN = {len(df):,} total")
+        
+        # 5. Split data (80/20)
+        print()
+        X = df[feature_list]
+        y = df['label']
+        
+        try:
+            X_train, X_test, y_train, y_test = train_test_split(
+                X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=y
+            )
+        except ValueError:
+            X_train, X_test, y_train, y_test = train_test_split(
+                X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE
+            )
+        
+        train_df = X_train.copy()
+        train_df['label'] = y_train
+        val_df = pd.DataFrame(columns=train_df.columns)
+        test_df = X_test.copy()
+        test_df['label'] = y_test
+        
+        print(f"5️⃣ Split (80/20): Train={len(train_df):,}, Val=0, Test={len(test_df):,}")
+        
+        # 6. Normalize
+        print()
+        train_df, val_df, test_df = normalize_features(train_df, val_df, test_df)
+        
+        # 7. No SMOTE needed — already balanced
+        print("7️⃣ Skipping SMOTE — dataset already balanced by design")
+        y_train_balanced = train_df['label']
+        
+        # 8. Save
+        print()
+        save_processed_data(train_df, val_df, test_df, dataset_name, y_train_balanced,
+                           feature_list=feature_list)
+        
+    else:
+        # =====================================================================
+        # Non-SYN datasets: original pipeline (feature engineering + SMOTE)
+        # =====================================================================
+        # 3. Engineer features
+        print("\n3️⃣ Engineering features...")
+        df = engineer_features(df, dataset_name)
+        
+        # 4. Map labels
+        print("\n4️⃣ Mapping labels...")
+        df = map_labels(df, dataset_name)
+        
+        # 5. Split data
+        print()
+        train_df, val_df, test_df = split_data(df)
+        
+        # 6. Normalize
+        print()
+        train_df, val_df, test_df = normalize_features(train_df, val_df, test_df)
+        
+        # 7. Handle imbalance (train only)
+        print()
+        feature_cols = [c for c in train_df.columns if c != 'label']
+        X_train = train_df[feature_cols]
+        y_train = train_df['label']
+        X_train_balanced, y_train_balanced = handle_imbalance(X_train, y_train)
+        
+        train_df_balanced = pd.DataFrame(X_train_balanced, columns=feature_cols)
+        train_df_balanced['label'] = y_train_balanced
+        
+        # 8. Save
+        print()
+        save_processed_data(train_df_balanced, val_df, test_df, dataset_name, y_train_balanced,
+                           feature_list=feature_cols)
     
     print(f"{'='*70}")
     print(f"✅ {dataset_name} preprocessing complete!")

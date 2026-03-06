@@ -8,6 +8,7 @@ import pandas as pd
 import joblib
 import warnings
 import time
+import sys
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
@@ -22,6 +23,22 @@ from .logger_config import (
 )
 from ..engine.correlation import CorrelationEngine
 
+# Import KitsuneStackedModel class for unpickling
+try:
+    from ..models.kitsune_model import KitsuneStackedModel
+    # Inject into __main__ for backward compatibility (old pickles)
+    import __main__
+    __main__.KitsuneStackedModel = KitsuneStackedModel
+    
+    # Also register as kitsune_model module for new pickles (from training script)
+    import backend.ids.models.kitsune_model as kitsune_model_module
+    import sys
+    sys.modules['kitsune_model'] = kitsune_model_module
+except ImportError as e:
+    # If import fails, define a placeholder (model won't load but won't crash)
+    print(f"Warning: Could not import KitsuneStackedModel: {e}")
+    KitsuneStackedModel = None
+
 # Suppress sklearn feature name warnings
 warnings.filterwarnings('ignore', message='X has feature names')
 
@@ -32,7 +49,7 @@ class DetectionService:
     def __init__(self):
         self.models = {}
         self.datasets = {}
-        self.detection_indices = {'Syn': 0, 'mitm_arp': 0, 'dns_exfiltration': 0}
+        self.detection_indices = {'Syn': 0, 'mitm_arp': 0, 'doh': 0}
         self.confusion_matrix = {'tp': 0, 'fp': 0, 'tn': 0, 'fn': 0}
         self._prediction_cache = {}  # Pre-generated predictions cache
         self._cache_size = 300  # Keep 300 predictions ready per model (increased from 200)
@@ -86,21 +103,61 @@ class DetectionService:
             else:
                 self.system_logger.warning(f"MITM model not found at {mitm_path}")
             
-            # Load DNS Exfiltration model (Ensemble ML)
-            dns_path = base_path / "baseline_ml_stateful" / "ensemble_model.joblib"
-            if dns_path.exists():
-                dns_model = joblib.load(dns_path)
-                self.models['dns_exfiltration'] = {
-                    'model': dns_model,
-                    'label_encoder': None,
-                    'classes': ['BENIGN', 'ATTACK'],  # Binary classification
-                    'type': 'ensemble'
+            # Load DoH Stacked RF model (replaces old DNS ensemble)
+            doh_path = base_path / "DoH" / "stacked_rf_model.joblib"
+            if doh_path.exists():
+                doh_dict = joblib.load(doh_path)
+                self.models['doh'] = {
+                    'model': doh_dict['model'],
+                    'label_encoder': doh_dict['label_encoder'],
+                    'classes': doh_dict['label_encoder'].classes_.tolist(),
+                    'type': 'stacked_rf'
                 }
-                print(f"âœ… Loaded DNS model: binary classification")
-                self.system_logger.info(f"Loaded DNS model (binary classification) from {dns_path}")
-                models_loaded.append('DNS')
+                print(f"\u2705 Loaded DoH Stacked RF model: {len(self.models['doh']['classes'])} classes")
+                self.system_logger.info(f"Loaded DoH Stacked RF model from {doh_path}")
+                models_loaded.append('DoH')
             else:
-                self.system_logger.warning(f"DNS model not found at {dns_path}")
+                self.system_logger.warning(f"DoH model not found at {doh_path}")
+            
+            # Load Kitsune Stacked Model (Two-Stage: Binary Detection + Attack Classification)
+            # Stage 1: Binary detection (benign vs malicious)
+            # Stage 2: Attack classification (MitM, SSL Renegotiation, OS Scan)
+            kitsune_stacked_path = base_path / "Kitsune" / "stacked_kitsune.joblib"
+            kitsune_legacy_path = base_path / "Kitsune" / "xgb_kitsune.joblib"
+            
+            if kitsune_stacked_path.exists():
+                # Check if KitsuneStackedModel class was imported successfully
+                if KitsuneStackedModel is None:
+                    self.system_logger.error("KitsuneStackedModel class not available - cannot load Kitsune model")
+                    print("❌ Cannot load Kitsune model - KitsuneStackedModel class not found")
+                else:
+                    # Load new stacked model (class is in __main__ for pickle compatibility)
+                    stacked_model = joblib.load(kitsune_stacked_path)
+                    self.models['kitsune'] = {
+                        'model': stacked_model,  # KitsuneStackedModel object
+                        'label_encoder': stacked_model.label_encoder,
+                        'classes': stacked_model.label_encoder.classes_.tolist(),
+                        'type': 'stacked_binary_multiclass'
+                    }
+                    print(f"\u2705 Loaded Kitsune STACKED model: Stage1=Binary, Stage2={len(self.models['kitsune']['classes'])} attack types")
+                    self.system_logger.info(f"Loaded Kitsune stacked model (Binary+Attack) with classes {self.models['kitsune']['classes']}")
+                    models_loaded.append('Kitsune-Stacked')
+                    self.detection_indices['kitsune'] = 0
+            elif kitsune_legacy_path.exists():
+                # Fallback to legacy single-model
+                kitsune_dict = joblib.load(kitsune_legacy_path)
+                self.models['kitsune'] = {
+                    'model': kitsune_dict['model'],
+                    'label_encoder': kitsune_dict['label_encoder'],
+                    'classes': kitsune_dict['label_encoder'].classes_.tolist(),
+                    'type': 'xgboost_multiclass'
+                }
+                print(f"\u2705 Loaded Kitsune legacy model: {len(self.models['kitsune']['classes'])} classes")
+                self.system_logger.info(f"Loaded Kitsune legacy model with classes {self.models['kitsune']['classes']}")
+                models_loaded.append('Kitsune')
+                self.detection_indices['kitsune'] = 0
+            else:
+                self.system_logger.warning(f"Kitsune model not found at {kitsune_stacked_path} or {kitsune_legacy_path}")
             
             load_time = time.time() - start_time
             log_with_extra(
@@ -149,21 +206,31 @@ class DetectionService:
                 self.system_logger.info(f"Loaded MITM dataset: {len(df_mitm)} samples")
                 datasets_loaded.append(('MITM', len(df_mitm)))
             
-            # Load DNS test data
-            dns_path = base_path / "baseline_ml_stateful" / "processed_data.parquet"
-            if dns_path.exists():
-                df_dns = pd.read_parquet(dns_path)
-                print(f"âœ… Loaded DNS dataset: {len(df_dns)} samples")
-                # Use last 20% as test data for simulation
-                test_size = int(len(df_dns) * 0.2)
-                df_dns_test = df_dns.tail(test_size).reset_index(drop=True)
-                self.datasets['dns_exfiltration'] = {
-                    'X_test': df_dns_test.drop('label', axis=1),
-                    'y_test': df_dns_test['label']
+            # Load DoH test data
+            doh_data_path = base_path / "DoH" / "test.parquet"
+            if doh_data_path.exists():
+                df_doh = pd.read_parquet(doh_data_path)
+                self.datasets['doh'] = {
+                    'X_test': df_doh.drop('label', axis=1),
+                    'y_test': df_doh['label']
                 }
-                print(f"âœ… Loaded DNS dataset: {len(df_dns_test)} samples")
-                self.system_logger.info(f"Loaded DNS dataset: {len(df_dns_test)} samples")
-                datasets_loaded.append(('DNS', len(df_dns_test)))
+                print(f"\u2705 Loaded DoH dataset: {len(df_doh)} samples")
+                self.system_logger.info(f"Loaded DoH dataset: {len(df_doh)} samples")
+                datasets_loaded.append(('DoH', len(df_doh)))
+            
+            # Load Kitsune test data (multi-attack model)
+            kitsune_data_path = base_path / "Kitsune" / "test.parquet"
+            if kitsune_data_path.exists():
+                df_kitsune = pd.read_parquet(kitsune_data_path)
+                # Drop both 'label' and 'is_malicious' columns (Kitsune has both)
+                cols_to_drop = [c for c in ['label', 'is_malicious'] if c in df_kitsune.columns]
+                self.datasets['kitsune'] = {
+                    'X_test': df_kitsune.drop(cols_to_drop, axis=1),
+                    'y_test': df_kitsune['label']
+                }
+                print(f"\u2705 Loaded Kitsune dataset: {len(df_kitsune)} samples ({df_kitsune['label'].nunique()} classes)")
+                self.system_logger.info(f"Loaded Kitsune dataset: {len(df_kitsune)} samples")
+                datasets_loaded.append(('Kitsune', len(df_kitsune)))
             
             load_time = time.time() - start_time
             log_with_extra(
@@ -203,14 +270,40 @@ class DetectionService:
             model = model_dict['model']
             # Convert to numpy array to avoid sklearn feature name warnings
             flow_array = flow.values if hasattr(flow, 'values') else flow
-            prediction = model.predict(flow_array)[0]
-            probabilities = model.predict_proba(flow_array)[0]
-            pred_label = model_dict['classes'][int(prediction)]
-            confidence = float(max(probabilities))
+            
+            # Handle stacked binary+multiclass model (Kitsune)
+            if model_dict.get('type') == 'stacked_binary_multiclass':
+                # Stacked model returns (is_malicious, attack_types) tuple
+                is_malicious, attack_types = model.predict(flow_array)
+                stage1_proba, stage2_proba = model.predict_proba(flow_array)
+                
+                is_malicious = is_malicious[0]
+                pred_label = attack_types[0]
+                
+                # Confidence: Stage 1 for benign, Stage 2 for attack type
+                if is_malicious == 0:
+                    confidence = float(stage1_proba[0][0])  # Benign confidence
+                else:
+                    confidence = float(max(stage2_proba[0]))  # Attack type confidence
+            else:
+                # Standard single model prediction
+                prediction = model.predict(flow_array)[0]
+                probabilities = model.predict_proba(flow_array)[0]
+                pred_label = model_dict['classes'][int(prediction)]
+                confidence = float(max(probabilities))
             
             # Determine if benign
-            is_benign_true = 'benign' in str(true_label).lower()
-            is_benign_pred = 'benign' in str(pred_label).lower()
+            # DoH model has 3 classes: NonDoH (benign), Benign-DoH (benign), Malicious-DoH (attack)
+            if attack_type == 'doh':
+                is_benign_true = str(true_label) in ('NonDoH', 'Benign-DoH')
+                is_benign_pred = pred_label in ('NonDoH', 'Benign-DoH')
+            elif attack_type == 'kitsune':
+                # Kitsune multi-class: Benign is benign, all others are attacks
+                is_benign_true = str(true_label).lower() == 'benign'
+                is_benign_pred = pred_label.lower() == 'benign'
+            else:
+                is_benign_true = 'benign' in str(true_label).lower()
+                is_benign_pred = 'benign' in str(pred_label).lower()
             
             # Update confusion matrix
             if not is_benign_pred and not is_benign_true:
@@ -241,11 +334,34 @@ class DetectionService:
                 dst_ip = f"192.168.1.{np.random.randint(1, 255)}"
                 proto = "ARP"
                 display_label = f"{pred_label} + Sniffing" if not is_benign_pred else pred_label
-            elif attack_type == "dns_exfiltration":
+            elif attack_type == "doh":
                 src_ip = f"10.0.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
                 dst_ip = f"8.8.{np.random.randint(1, 9)}.{np.random.randint(1, 255)}"
                 proto = "DNS"
-                display_label = "DNS_Exfiltration" if not is_benign_pred else pred_label
+                display_label = "DoH_Malicious_Tunnel" if not is_benign_pred else pred_label
+            elif attack_type == "kitsune":
+                # Kitsune multi-class model handles: ARP MitM, SSL Renegotiation, OS Scan
+                # SYN is handled by the original CIC-IDS SYN model
+                if pred_label == "ARP_MitM":
+                    src_ip = f"192.168.1.{np.random.randint(1, 255)}"
+                    dst_ip = f"192.168.1.{np.random.randint(1, 255)}"
+                    proto = "ARP"
+                    display_label = "MITM_ARP_Kitsune"
+                elif pred_label == "SSL_Renegotiation":
+                    src_ip = f"10.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                    dst_ip = f"172.16.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                    proto = "TLS"
+                    display_label = "SSL_Renegotiation_Attack"
+                elif pred_label == "OS_Scan":
+                    src_ip = f"10.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                    dst_ip = f"192.168.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                    proto = "ICMP/TCP"
+                    display_label = "OS_Fingerprint_Scan"
+                else:  # Benign
+                    src_ip = f"192.168.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                    dst_ip = f"10.0.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                    proto = "TCP"
+                    display_label = pred_label
             else:  # SYN
                 src_ip = f"192.168.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
                 dst_ip = f"10.0.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
@@ -338,13 +454,32 @@ class DetectionService:
                 # Make prediction
                 model = model_dict['model']
                 flow_array = flow.values if hasattr(flow, 'values') else flow
-                prediction = model.predict(flow_array)[0]
-                probabilities = model.predict_proba(flow_array)[0]
-                pred_label = model_dict['classes'][int(prediction)]
-                confidence = float(max(probabilities))
                 
-                # Determine if benign
-                is_benign_pred = 'benign' in str(pred_label).lower()
+                # Handle stacked binary+multiclass model (Kitsune)
+                if model_dict.get('type') == 'stacked_binary_multiclass':
+                    is_malicious, attack_types = model.predict(flow_array)
+                    stage1_proba, stage2_proba = model.predict_proba(flow_array)
+                    
+                    is_malicious = is_malicious[0]
+                    pred_label = attack_types[0]
+                    
+                    if is_malicious == 0:
+                        confidence = float(stage1_proba[0][0])
+                    else:
+                        confidence = float(max(stage2_proba[0]))
+                else:
+                    prediction = model.predict(flow_array)[0]
+                    probabilities = model.predict_proba(flow_array)[0]
+                    pred_label = model_dict['classes'][int(prediction)]
+                    confidence = float(max(probabilities))
+                
+                # Determine if benign (DoH has 3 classes, Kitsune has Benign class)
+                if attack_type == 'doh':
+                    is_benign_pred = pred_label in ('NonDoH', 'Benign-DoH')
+                elif attack_type == 'kitsune':
+                    is_benign_pred = pred_label.lower() == 'benign'
+                else:
+                    is_benign_pred = 'benign' in str(pred_label).lower()
                 
                 # Determine severity
                 if not is_benign_pred:
@@ -365,11 +500,33 @@ class DetectionService:
                     dst_ip = f"192.168.1.{np.random.randint(1, 255)}"
                     proto = "ARP"
                     display_label = f"{pred_label} + Sniffing" if not is_benign_pred else pred_label
-                elif attack_type == "dns_exfiltration":
+                elif attack_type == "doh":
                     src_ip = f"10.0.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
                     dst_ip = f"8.8.{np.random.randint(1, 9)}.{np.random.randint(1, 255)}"
                     proto = "DNS"
-                    display_label = "DNS_Exfiltration" if not is_benign_pred else pred_label
+                    display_label = "DoH_Malicious_Tunnel" if not is_benign_pred else pred_label
+                elif attack_type == "kitsune":
+                    # Kitsune attack type specific IPs/protocols
+                    if pred_label == "ARP_MitM":
+                        src_ip = f"192.168.1.{np.random.randint(1, 255)}"
+                        dst_ip = f"192.168.1.{np.random.randint(1, 255)}"
+                        proto = "ARP"
+                        display_label = "MITM_ARP_Kitsune"
+                    elif pred_label == "SSL_Renegotiation":
+                        src_ip = f"10.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                        dst_ip = f"172.16.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                        proto = "TLS"
+                        display_label = "SSL_Renegotiation_Attack"
+                    elif pred_label == "OS_Scan":
+                        src_ip = f"10.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                        dst_ip = f"192.168.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                        proto = "ICMP/TCP"
+                        display_label = "OS_Fingerprint_Scan"
+                    else:  # Benign
+                        src_ip = f"192.168.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                        dst_ip = f"10.0.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
+                        proto = "TCP"
+                        display_label = pred_label
                 else:  # SYN
                     src_ip = f"192.168.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
                     dst_ip = f"10.0.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"

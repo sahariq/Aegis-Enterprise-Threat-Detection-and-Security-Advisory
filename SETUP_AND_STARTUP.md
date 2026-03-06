@@ -2,14 +2,14 @@
 
 ## Prerequisites
 
-| Tool | Version | Check |
-|---|---|---|
-| **WSL2** (Ubuntu) | 20.04+ | `wsl --version` |
-| **Node.js** | v18+ | `node --version` |
-| **npm** | v8+ | `npm --version` |
-| **Python** | 3.10+ | `python3 --version` |
-| **pip** | 22+ | `pip3 --version` |
-| **Git** | any | `git --version` |
+| Tool              | Version | Check               |
+| ----------------- | ------- | ------------------- |
+| **WSL2** (Ubuntu) | 20.04+  | `wsl --version`     |
+| **Node.js**       | v18+    | `node --version`    |
+| **npm**           | v8+     | `npm --version`     |
+| **Python**        | 3.10+   | `python3 --version` |
+| **pip**           | 22+     | `pip3 --version`    |
+| **Git**           | any     | `git --version`     |
 
 ---
 
@@ -33,10 +33,11 @@ cd ..
 ```
 
 You should now have:
+
 ```
 datasets/processed/Syn/test.parquet          (538K samples)
 datasets/processed/mitm_arp/test.parquet     (10K samples)
-datasets/processed/baseline_ml_stateful/processed_data.parquet  (207K samples)
+datasets/processed/DoH/test.parquet          (DoH detection samples)
 ```
 
 ### 1.3 Python Virtual Environment & Dependencies
@@ -73,12 +74,14 @@ cp backend_auth/.env.example backend_auth/.env.local
 ```
 
 Edit `backend_auth/.env.local` with your credentials:
+
 ```env
 MONGO_URI=mongodb+srv://<user>:<pass>@<cluster>.mongodb.net/aegis
 JWT_SECRET=your-secure-secret
 ```
 
 If you skip this, the system falls back to a hardcoded admin account:
+
 - **Email**: `admin@aegis.local`
 - **Password**: `admin123`
 
@@ -89,6 +92,7 @@ If you skip this, the system falls back to a hardcoded admin account:
 ### Option A: Quick Start (Two Terminals)
 
 **Terminal 1 — Backend** (starts all 3 backend services):
+
 ```bash
 # From project root, inside WSL
 source venv/bin/activate
@@ -97,11 +101,13 @@ node server.js
 ```
 
 This automatically spawns:
+
 - **Unified Proxy** on port 5000
 - **Auth Backend** on port 5001
 - **Python IDS/FastAPI** on port 8000
 
 **Terminal 2 — Frontend**:
+
 ```bash
 cd frontend_react
 npx vite --host
@@ -122,6 +128,7 @@ bash _start_frontend.sh
 ### Option C: From Windows (WSL Launcher)
 
 Double-click `START_AEGIS_WSL.bat` or run:
+
 ```powershell
 wsl bash /mnt/c/<path-to-project>/_start_backend.sh
 # In another terminal:
@@ -139,6 +146,7 @@ curl http://localhost:5000/health
 ```
 
 Expected:
+
 ```json
 {
   "status": "ok",
@@ -188,35 +196,40 @@ Navigate to **http://localhost:5173** in your browser.
 
 ## 4. Port Reference
 
-| Service | Port | Description |
-|---|---|---|
-| React Frontend (Vite) | 5173 | Dashboard UI |
-| Unified Proxy (Express) | 5000 | Routes all `/api/*` requests |
-| Auth Backend (Node.js) | 5001 | JWT authentication, user management |
-| IDS API (FastAPI) | 8000 | ML predictions, pentest, alerts, evaluation |
+| Service                 | Port | Description                                 |
+| ----------------------- | ---- | ------------------------------------------- |
+| React Frontend (Vite)   | 5173 | Dashboard UI                                |
+| Unified Proxy (Express) | 5000 | Routes all `/api/*` requests                |
+| Auth Backend (Node.js)  | 5001 | JWT authentication, user management         |
+| IDS API (FastAPI)       | 8000 | ML predictions, pentest, alerts, evaluation |
 
 ---
 
 ## 5. Troubleshooting
 
 ### Backend won't start
+
 - Ensure Python venv is activated: `source venv/bin/activate`
 - Check if ports are in use: `lsof -i :5000 -i :5001 -i :8000`
 - Kill stale processes: `killall node python3`
 
 ### Dashboard shows "Connect the IDS API"
+
 - Datasets not extracted. Run: `cd datasets && unzip processed.zip -d processed`
 - Restart the backend after extracting datasets
 
 ### Login stuck at "Signing in..."
+
 - Backend not running. Check `curl http://localhost:5000/health`
 - If restarted backend, wait 10-15 seconds for all services to initialize
 
 ### Model loading warnings
+
 - XGBoost version warnings are non-critical — models still load and work
 - Pydantic `schema_extra` warnings are cosmetic — no impact
 
 ### WSL-specific: slow pip install
+
 - Installing on `/mnt/c/` (Windows filesystem) is slow. This is a known WSL limitation.
 - Alternative: Clone the repo inside WSL native filesystem (`~/projects/`) for faster I/O
 

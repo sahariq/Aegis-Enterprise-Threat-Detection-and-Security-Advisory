@@ -117,19 +117,16 @@ When you started working on this project, it had:
 **4 Test Scenarios**:
 
 1. **Baseline Stability Test**
-
    - 300 flows, all benign
    - Target: 0 false positives, 100% benign classification
    - Validates: Model doesn't hallucinate attacks
 
 2. **Pure Attack Detection**
-
    - 200 flows, 100% malicious
    - Target: 95%+ detection rate
    - Validates: Attack recognition capability
 
 3. **Mixed Traffic Timeline**
-
    - 500 flows alternating benign/attack every 50 flows
    - Target: Detect transitions, no carryover effects
    - Validates: Real-time adaptability
@@ -782,6 +779,7 @@ The project had been running via Windows .bat scripts. You wanted a proper Linux
 #### 7.1: WSL Startup Infrastructure
 
 **Created**:
+
 - `start-aegis-wsl.sh` — Master WSL startup script (installs deps, starts services, monitors)
 - `START_AEGIS_WSL.bat` — Windows launcher that calls WSL
 - `_start_backend.sh` — Helper to start unified backend with proper venv PATH
@@ -795,6 +793,7 @@ The project had been running via Windows .bat scripts. You wanted a proper Linux
 **Your Request**: "Due to privacy reasons, we removed the mongodb login in the env files. Ensure that is also implemented."
 
 **Changes**:
+
 - `backend_auth/.env` — Removed credentials, commented out `MONGO_URI`
 - `backend_auth/.env.local` — Created with real credentials (git-ignored)
 - `backend_auth/.env.example` — Created as a template for contributors
@@ -810,6 +809,7 @@ The project had been running via Windows .bat scripts. You wanted a proper Linux
 **Root Cause — TWO bugs in `backend/unified/server.js`**:
 
 **Bug 1: `express.json()` consuming request body streams**
+
 - `app.use(express.json())` was applied globally
 - http-proxy needs to forward the raw request body stream to backend services
 - `express.json()` reads and consumes the stream before http-proxy can access it
@@ -819,6 +819,7 @@ The project had been running via Windows .bat scripts. You wanted a proper Linux
 **Fix**: Removed global `express.json()`. Added comment explaining why it must never be used globally with http-proxy.
 
 **Bug 2: Express mount-path stripping**
+
 - `app.use("/api/auth", handler)` strips the mount prefix from `req.url`
 - So `/api/auth/login` becomes just `/login` before the proxy forwards it
 - Auth backend at port 5001 expects `/api/auth/login`, not `/login` → 404
@@ -830,12 +831,14 @@ The project had been running via Windows .bat scripts. You wanted a proper Linux
 #### 7.4: Frontend Auth System Unification
 
 **Problem Found**: Two separate auth systems using different localStorage keys:
+
 - `AuthContext.tsx` (used by LoginPage) stored `authToken` / `user`
 - `authService.js` (used by SignUpPage) stored `aegis_token` / `aegis_user`
 
 After signup → redirect to login, the context couldn't see the signup's stored data.
 
 **Fix in `authService.js`**:
+
 - Changed localStorage keys to match AuthContext: `authToken` / `user`
 - Changed `API_BASE_URL` from hardcoded `http://localhost:5000` to relative `''` (uses Vite proxy)
 
@@ -846,11 +849,13 @@ After signup → redirect to login, the context couldn't see the signup's stored
 **Root Cause**: The `datasets/processed/` parquet files were extracted from `processed.zip` **after** the backend started. `load_datasets()` only runs once during FastAPI startup — it found empty directories.
 
 **Diagnosis**:
+
 - `/api/models/status` → 3 models loaded ✅
 - `/api/detection/info` → 0 datasets loaded ❌
 - Backend logs: `"Model or dataset not found for batch prediction"` on every request
 
 **Fix**: Restarted backend after datasets were extracted. On startup:
+
 - SYN: 538,899 samples, 30 features ✅
 - MITM ARP: 9,855 samples, 25 features ✅
 - DNS Exfiltration: 41,323 samples, 20 features ✅
@@ -862,6 +867,7 @@ After signup → redirect to login, the context couldn't see the signup's stored
 **Your Request**: "Check the .md files — if they have redundant and unnecessary information, remove them."
 
 **Audited 21 root-level .md files. Deleted 10**:
+
 - `DOCKER_SETUP.md` (empty, 0 bytes)
 - `ALGORITHM_DESIGN.md` (superseded by ALGORITHM_DESIGN_FINAL.md)
 - `ITERATION_2_SUMMARY.md` (dev changelog)
@@ -894,22 +900,22 @@ Frontend (React/Vite)          Unified Proxy (Express)         Backends
 
 ### **Models** (All Real, Trained on Network Traffic)
 
-| Model | Type | File | Accuracy | Test Samples |
-|---|---|---|---|---|
-| SYN Flood | XGBClassifier (200 trees) | `artifacts/Syn/xgb_baseline.joblib` (720 KB) | 99.99% | 538,899 |
-| MITM ARP | XGBClassifier | `artifacts/mitm_arp/xgb_baseline.joblib` (1.5 MB) | 85.5% | 9,855 |
-| DNS Exfiltration | VotingClassifier (RF+KNN+DT+ET) | `artifacts/baseline_ml_stateful/ensemble_model.joblib` (4.3 MB) | 95.1% | 41,323 |
-| SYN CNN-LSTM | PyTorch Neural Network | `artifacts/Syn/cnn_lstm.joblib` (8.6 MB) | 99.9% | — |
-| MITM CNN-LSTM | PyTorch Neural Network | `artifacts/mitm_arp/cnn_lstm.joblib` (8.6 MB) | 72.2% | — |
+| Model            | Type                            | File                                                            | Accuracy | Test Samples |
+| ---------------- | ------------------------------- | --------------------------------------------------------------- | -------- | ------------ |
+| SYN Flood        | XGBClassifier (200 trees)       | `artifacts/Syn/xgb_baseline.joblib` (720 KB)                    | 99.99%   | 538,899      |
+| MITM ARP         | XGBClassifier                   | `artifacts/mitm_arp/xgb_baseline.joblib` (1.5 MB)               | 85.5%    | 9,855        |
+| DNS Exfiltration | VotingClassifier (RF+KNN+DT+ET) | `artifacts/baseline_ml_stateful/ensemble_model.joblib` (4.3 MB) | 95.1%    | 41,323       |
+| SYN CNN-LSTM     | PyTorch Neural Network          | `artifacts/Syn/cnn_lstm.joblib` (8.6 MB)                        | 99.9%    | —            |
+| MITM CNN-LSTM    | PyTorch Neural Network          | `artifacts/mitm_arp/cnn_lstm.joblib` (8.6 MB)                   | 72.2%    | —            |
 
 ### **Services**
 
-| Service | Port | Technology | Status |
-|---|---|---|---|
-| Frontend | 5173 | React + Rolldown-Vite v7.1.14 | ✅ Running |
-| Unified Proxy | 5000 | Express + http-proxy | ✅ Running |
-| Auth Backend | 5001 | Node.js/Express + MongoDB Atlas | ✅ Running (fallback mode) |
-| IDS/Pentest API | 8000 | FastAPI/Uvicorn + ML Models | ✅ Running |
+| Service         | Port | Technology                      | Status                     |
+| --------------- | ---- | ------------------------------- | -------------------------- |
+| Frontend        | 5173 | React + Rolldown-Vite v7.1.14   | ✅ Running                 |
+| Unified Proxy   | 5000 | Express + http-proxy            | ✅ Running                 |
+| Auth Backend    | 5001 | Node.js/Express + MongoDB Atlas | ✅ Running (fallback mode) |
+| IDS/Pentest API | 8000 | FastAPI/Uvicorn + ML Models     | ✅ Running                 |
 
 ### **Documentation** (11 files)
 

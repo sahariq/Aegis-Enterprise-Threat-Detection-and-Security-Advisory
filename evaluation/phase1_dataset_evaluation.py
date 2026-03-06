@@ -206,21 +206,49 @@ class Phase1DatasetEvaluator:
             
             return fp_per_10k
         else:
-            # Multi-class: compute FP for attack class
-            attack_idx = list(self.classes).index('DDoS_SYN') if 'DDoS_SYN' in self.classes else 0
-            fp = cm[:, attack_idx].sum() - cm[attack_idx, attack_idx]
-            fp_per_10k = (fp / len(self.X_test)) * 10000
+            # Multi-class: compute FP as average across all attack classes
+            # For Kitsune: classes are [Benign, ARP_MitM, OS_Scan, SSL_Renegotiation]
+            # FP = flows predicted as attack but are actually benign
+            benign_idx = 0  # Assume first class is benign
+            if 'Benign' in self.classes:
+                benign_idx = list(self.classes).index('Benign')
+            elif 'BENIGN' in self.classes:
+                benign_idx = list(self.classes).index('BENIGN')
+            
+            # False Positives = sum of benign flows misclassified as any attack class
+            fp = cm[benign_idx, :].sum() - cm[benign_idx, benign_idx]
+            total_benign = cm[benign_idx, :].sum()
+            fp_per_10k = (fp / len(self.X_test)) * 10000 if len(self.X_test) > 0 else 0
+            fp_rate = (fp / total_benign) * 100 if total_benign > 0 else 0
+            
+            print(f"   Total Benign Flows: {total_benign:,}")
+            print(f"   False Positives: {fp:,}")
+            print(f"   FP Rate: {fp_rate:.4f}%")
             print(f"   FP Rate per 10k flows: {fp_per_10k:.2f}")
             return fp_per_10k
     
     def _compute_roc_auc(self, y_pred_proba: np.ndarray) -> Dict:
-        """Compute ROC-AUC and PR-AUC for binary classification"""
-        if len(self.classes) != 2:
-            print("   ⚠️  ROC-AUC only computed for binary classification")
-            return {}
+        """Compute ROC-AUC and PR-AUC for binary or multi-class classification"""
+        
+        if len(self.classes) == 2:
+            # Binary classification
+            return self._compute_roc_auc_binary(y_pred_proba)
+        else:
+            # Multi-class classification (one-vs-rest)
+            return self._compute_roc_auc_multiclass(y_pred_proba)
+    
+    def _compute_roc_auc_binary(self, y_pred_proba: np.ndarray) -> Dict:
+        """Compute ROC-AUC for binary classification"""
+        from sklearn.metrics import roc_curve, auc, precision_recall_curve, average_precision_score
         
         # Get probabilities for positive class (attack)
-        attack_idx = list(self.classes).index('DDoS_SYN') if 'DDoS_SYN' in self.classes else 1
+        # Find attack class (non-benign)
+        attack_idx = 1
+        for idx, cls in enumerate(self.classes):
+            if cls not in ['Benign', 'BENIGN']:
+                attack_idx = idx
+                break
+        
         y_scores = y_pred_proba[:, attack_idx]
         
         # Convert labels to binary
@@ -273,13 +301,100 @@ class Phase1DatasetEvaluator:
             "pr_auc": float(pr_auc)
         }
     
+    def _compute_roc_auc_multiclass(self, y_pred_proba: np.ndarray) -> Dict:
+        """Compute ROC-AUC for multi-class classification using one-vs-rest"""
+        from sklearn.metrics import roc_curve, auc, roc_auc_score
+        from sklearn.preprocessing import label_binarize
+        
+        print("\n   Computing multi-class ROC-AUC (one-vs-rest)...")
+        
+        # Binarize the labels for one-vs-rest
+        y_true_binarized = label_binarize(self.y_test, classes=self.classes)
+        
+        # Compute ROC-AUC for each class
+        n_classes = len(self.classes)
+        fpr = dict()
+        tpr = dict()
+        roc_auc = dict()
+        
+        for i, class_name in enumerate(self.classes):
+            fpr[i], tpr[i], _ = roc_curve(y_true_binarized[:, i], y_pred_proba[:, i])
+            roc_auc[i] = auc(fpr[i], tpr[i])
+            print(f"      {class_name}: AUC = {roc_auc[i]:.4f}")
+        
+        # Compute macro-average ROC-AUC
+        macro_roc_auc = np.mean(list(roc_auc.values()))
+        print(f"   Macro-Average ROC-AUC: {macro_roc_auc:.4f}")
+        
+        # Compute micro-average ROC-AUC
+        fpr["micro"], tpr["micro"], _ = roc_curve(y_true_binarized.ravel(), y_pred_proba.ravel())
+        roc_auc["micro"] = auc(fpr["micro"], tpr["micro"])
+        print(f"   Micro-Average ROC-AUC: {roc_auc['micro']:.4f}")
+        
+        # Plot multi-class ROC curves
+        plt.figure(figsize=(10, 8))
+        
+        # Plot ROC curve for each class
+        colors = plt.cm.Set1(np.linspace(0, 1, n_classes))
+        for i, (class_name, color) in enumerate(zip(self.classes, colors)):
+            plt.plot(fpr[i], tpr[i], color=color, lw=2,
+                    label=f'{class_name} (AUC = {roc_auc[i]:.4f})')
+        
+        # Plot micro-average
+        plt.plot(fpr["micro"], tpr["micro"], color='deeppink', lw=2, linestyle='--',
+                label=f'Micro-average (AUC = {roc_auc["micro"]:.4f})')
+        
+        # Plot macro-average
+        all_fpr = np.unique(np.concatenate([fpr[i] for i in range(n_classes)]))
+        mean_tpr = np.zeros_like(all_fpr)
+        for i in range(n_classes):
+            mean_tpr += np.interp(all_fpr, fpr[i], tpr[i])
+        mean_tpr /= n_classes
+        plt.plot(all_fpr, mean_tpr, color='navy', lw=2, linestyle='--',
+                label=f'Macro-average (AUC = {macro_roc_auc:.4f})')
+        
+        # Plot random classifier
+        plt.plot([0, 1], [0, 1], 'k--', lw=2, label='Random Classifier')
+        
+        plt.xlim([0.0, 1.0])
+        plt.ylim([0.0, 1.05])
+        plt.xlabel('False Positive Rate', fontsize=12)
+        plt.ylabel('True Positive Rate', fontsize=12)
+        plt.title('Multi-Class ROC Curves (One-vs-Rest)', fontsize=14, fontweight='bold')
+        plt.legend(loc="lower right", fontsize=10)
+        plt.grid(alpha=0.3)
+        
+        plt.tight_layout()
+        roc_path = self.output_dir / "roc_multiclass_ovr.png"
+        plt.savefig(roc_path, dpi=300, bbox_inches='tight')
+        plt.close()
+        
+        print(f"   ✓ Multi-class ROC curves saved to {roc_path}")
+        
+        # Return detailed results
+        per_class_auc = {}
+        for i, class_name in enumerate(self.classes):
+            per_class_auc[class_name] = float(roc_auc[i])
+        
+        return {
+            "macro_roc_auc": float(macro_roc_auc),
+            "micro_roc_auc": float(roc_auc["micro"]),
+            "per_class_roc_auc": per_class_auc
+        }
+    
     def _threshold_sweep(self, y_pred_proba: np.ndarray) -> Dict:
-        """Evaluate model performance across different thresholds"""
+        """Evaluate model performance across different thresholds (binary only)"""
         if len(self.classes) != 2:
-            print("   ⚠️  Threshold sweep only for binary classification")
+            print("   ⚠️  Threshold sweep only available for binary classification")
             return {}
         
-        attack_idx = list(self.classes).index('DDoS_SYN') if 'DDoS_SYN' in self.classes else 1
+        # Find attack class (non-benign)
+        attack_idx = 1
+        for idx, cls in enumerate(self.classes):
+            if cls not in ['Benign', 'BENIGN']:
+                attack_idx = idx
+                break
+        
         y_scores = y_pred_proba[:, attack_idx]
         y_true_binary = (self.y_test == self.classes[attack_idx]).astype(int)
         
@@ -407,8 +522,18 @@ class Phase1DatasetEvaluator:
             f.write(f"\nFalse Positive Rate per 10k flows: {self.results['false_positive_rate_per_10k']:.2f}\n")
             
             if 'roc_auc' in self.results and self.results['roc_auc']:
-                f.write(f"\nROC-AUC: {self.results['roc_auc']['roc_auc']:.4f}\n")
-                f.write(f"PR-AUC:  {self.results['roc_auc']['pr_auc']:.4f}\n")
+                roc_data = self.results['roc_auc']
+                if 'roc_auc' in roc_data:
+                    # Binary classification
+                    f.write(f"\nROC-AUC: {roc_data['roc_auc']:.4f}\n")
+                    f.write(f"PR-AUC:  {roc_data['pr_auc']:.4f}\n")
+                elif 'macro_roc_auc' in roc_data:
+                    # Multi-class classification
+                    f.write(f"\nMacro-Average ROC-AUC: {roc_data['macro_roc_auc']:.4f}\n")
+                    f.write(f"Micro-Average ROC-AUC: {roc_data['micro_roc_auc']:.4f}\n")
+                    f.write(f"\nPer-Class ROC-AUC:\n")
+                    for class_name, auc_score in roc_data['per_class_roc_auc'].items():
+                        f.write(f"  {class_name}: {auc_score:.4f}\n")
             
             if 'threshold_sweep' in self.results and 'optimal_threshold' in self.results['threshold_sweep']:
                 opt = self.results['threshold_sweep']['optimal_threshold']

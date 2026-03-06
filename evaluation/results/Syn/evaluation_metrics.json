@@ -1,0 +1,70 @@
+{
+  "XGBoost": {
+    "accuracy": 0.9989454813877465,
+    "precision_macro": 0.9989469903366064,
+    "recall_macro": 0.9989453924152589,
+    "f1_macro": 0.9989454804379114,
+    "f1_weighted": 0.9989454805434487,
+    "roc_auc": 0.9999919935314852,
+    "per_class_precision": {
+      "BENIGN": 0.9981052631578947,
+      "DDoS_SYN": 0.999788717515318
+    },
+    "per_class_recall": {
+      "BENIGN": 0.9997891185153943,
+      "DDoS_SYN": 0.9981016663151234
+    },
+    "per_class_f1": {
+      "BENIGN": 0.9989464812473662,
+      "DDoS_SYN": 0.9989444796284568
+    },
+    "confusion_matrix": [
+      [
+        4741,
+        1
+      ],
+      [
+        9,
+        4732
+      ]
+    ],
+    "train_accuracy": 0.9994727267933879,
+    "train_f1_macro": 0.9994727267109307,
+    "overfit_gap_acc": 0.0005272454056414189,
+    "overfit_gap_f1": 0.0005272462730192551
+  },
+  "CNN-LSTM": {
+    "accuracy": 0.9974691553305916,
+    "precision_macro": 0.9974782266693154,
+    "recall_macro": 0.9974689329005452,
+    "f1_macro": 0.997469142919365,
+    "f1_weighted": 0.9974691435103756,
+    "roc_auc": 0.9996239072616091,
+    "per_class_precision": {
+      "BENIGN": 0.9953800923981521,
+      "DDoS_SYN": 0.9995763609404787
+    },
+    "per_class_recall": {
+      "BENIGN": 0.9995782370307887,
+      "DDoS_SYN": 0.9953596287703016
+    },
+    "per_class_f1": {
+      "BENIGN": 0.9974747474747475,
+      "DDoS_SYN": 0.9974635383639823
+    },
+    "confusion_matrix": [
+      [
+        4740,
+        2
+      ],
+      [
+        22,
+        4719
+      ]
+    ],
+    "train_accuracy": 0.9977063615512378,
+    "train_f1_macro": 0.9977063497606484,
+    "overfit_gap_acc": 0.00023720622064626884,
+    "overfit_gap_f1": 0.00023720684128347713
+  }
+}

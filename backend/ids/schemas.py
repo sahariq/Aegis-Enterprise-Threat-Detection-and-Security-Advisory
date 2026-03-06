@@ -104,39 +104,68 @@ MITM_FEATURES = [
     "protocol",
 ]
 
-# DNS EXFILTRATION FEATURES - Stateless (7 features) - Only highly discriminative numeric features
-DNS_STATELESS_FEATURES = [
-    "numeric",           # 1.564 - Number of numeric characters (HIGH)
-    "special",           # 1.468 - Special characters count (HIGH)
-    "labels",            # 1.448 - Number of labels in domain (HIGH)
-    "subdomain_length",  # 1.403 - Subdomain length (HIGH)
-    "FQDN_count",        # 1.279 - Fully qualified domain name count (HIGH)
-    "lower",             # 0.889 - Lowercase characters (MEDIUM)
-    "entropy",           # 0.633 - Shannon entropy (MEDIUM)
+# DNS-over-HTTPS (DoH) FEATURES (29 features) — CIRA-CIC-DoHBrw-2020 dataset
+# All statistical flow-based features; no payload or IP/port features.
+DOH_FEATURES = [
+    # Flow duration & byte counts
+    "Duration",
+    "FlowBytesSent",
+    "FlowSentRate",
+    "FlowBytesReceived",
+    "FlowReceivedRate",
+    # Packet length statistics
+    "PacketLengthVariance",
+    "PacketLengthStandardDeviation",
+    "PacketLengthMean",
+    "PacketLengthMedian",
+    "PacketLengthMode",
+    "PacketLengthSkewFromMedian",
+    "PacketLengthSkewFromMode",
+    "PacketLengthCoefficientofVariation",
+    # Packet inter-arrival time statistics
+    "PacketTimeVariance",
+    "PacketTimeStandardDeviation",
+    "PacketTimeMean",
+    "PacketTimeMedian",
+    "PacketTimeMode",
+    "PacketTimeSkewFromMedian",
+    "PacketTimeSkewFromMode",
+    "PacketTimeCoefficientofVariation",
+    # Response time statistics
+    "ResponseTimeTimeVariance",
+    "ResponseTimeTimeStandardDeviation",
+    "ResponseTimeTimeMean",
+    "ResponseTimeTimeMedian",
+    "ResponseTimeTimeMode",
+    "ResponseTimeTimeSkewFromMedian",
+    "ResponseTimeTimeSkewFromMode",
+    "ResponseTimeTimeCoefficientofVariation",
 ]
 
-# DNS EXFILTRATION FEATURES - Stateful (16 features) - Only numeric behavioral features
-DNS_STATEFUL_FEATURES = [
-    "A_frequency",
-    "NS_frequency",
-    "CNAME_frequency",
-    "SOA_frequency",
-    "NULL_frequency",
-    "PTR_frequency",
-    "HINFO_frequency",
-    "MX_frequency",
-    "TXT_frequency",
-    "AAAA_frequency",
-    "SRV_frequency",
-    "OPT_frequency",
-    "rr_count",
-    "rr_name_entropy",
-    "rr_name_length",
-    "distinct_ns",
-    "a_records",
-    "ttl_mean",
-    "ttl_variance",
+# DoH label mapping
+DOH_LABELS = ["NonDoH", "Benign-DoH", "Malicious-DoH"]
+
+# Kitsune Network Attack Dataset (115 AfterImage statistical features)
+# Features are anonymized as feature_0 through feature_114
+# These are statistical network traffic features extracted by the Kitsune feature extractor
+KITSUNE_FEATURES = [f"feature_{i}" for i in range(115)]
+
+# Kitsune attack labels - multi-class classification
+# SYN excluded - we use the original CIC-IDS based SYN model
+KITSUNE_LABELS = [
+    "Benign",           # Normal traffic
+    "ARP_MitM",         # ARP Man-in-the-Middle
+    "SSL_Renegotiation", # SSL/TLS Renegotiation attack
+    "OS_Scan",          # Operating System fingerprinting scan
 ]
+
+# Kitsune attack severity mappings
+KITSUNE_SEVERITY_MAP = {
+    "Benign": "info",
+    "ARP_MitM": "critical",     # Network interception - critical
+    "SSL_Renegotiation": "high", # TLS attack - high
+    "OS_Scan": "medium",        # Reconnaissance - medium
+}
 
 # Legacy feature list (kept for backward compatibility)
 FEATURES = [

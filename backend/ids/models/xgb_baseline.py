@@ -158,7 +158,7 @@ def get_gpu_memory_usage():
 # =============================================================================
 
 def load_dataset_splits(dataset_name: str):
-    """Load train/val/test splits for a dataset."""
+    """Load train/val/test splits for a dataset. Handles missing val split (80/20 mode)."""
     dataset_dir = PROCESSED_DIR / dataset_name
     
     if not dataset_dir.exists():
@@ -169,8 +169,18 @@ def load_dataset_splits(dataset_name: str):
     
     # Load parquet files
     train_df = pd.read_parquet(dataset_dir / "train.parquet")
-    val_df = pd.read_parquet(dataset_dir / "val.parquet")
     test_df = pd.read_parquet(dataset_dir / "test.parquet")
+    
+    # Check if val split exists (80/20 mode won't have one)
+    val_path = dataset_dir / "val.parquet"
+    if val_path.exists():
+        val_df = pd.read_parquet(val_path)
+        print(f"   ✓ Val split loaded from file")
+    else:
+        # No val split — carve 10% from train for validation during training
+        from sklearn.model_selection import train_test_split as tts
+        train_df, val_df = tts(train_df, test_size=0.1, random_state=42, stratify=train_df['label'])
+        print(f"   ⚠️  No val.parquet — carved 10% from train for validation")
     
     # Load metadata
     with open(dataset_dir / "metadata.json", "r") as f:
@@ -183,16 +193,19 @@ def load_dataset_splits(dataset_name: str):
     print(f"   ✓ Train: {len(train_df):,} samples")
     print(f"   ✓ Val:   {len(val_df):,} samples")
     print(f"   ✓ Test:  {len(test_df):,} samples")
-    print(f"   ✓ Features: {len(metadata['features'])}")
-    print(f"   ✓ Classes: {list(metadata['label_distribution']['train'].keys())}")
+    
+    # Get feature list from metadata (may be different than FEATURES constant)
+    feature_list = metadata.get('features', FEATURES)
+    print(f"   ✓ Features: {len(feature_list)}")
+    
+    classes = list(metadata.get('label_distribution', {}).get('train', {}).keys())
+    if classes:
+        print(f"   ✓ Classes: {classes}")
     
     if class_weights_original:
         print(f"   ✓ Class weights (original): {class_weights_original}")
     if class_weights_balanced:
         print(f"   ✓ Class weights (balanced): {class_weights_balanced}")
-    
-    # Get feature list from metadata (may be different than FEATURES constant)
-    feature_list = metadata.get('features', FEATURES)
     
     # Split features and labels
     X_train = train_df[feature_list]
