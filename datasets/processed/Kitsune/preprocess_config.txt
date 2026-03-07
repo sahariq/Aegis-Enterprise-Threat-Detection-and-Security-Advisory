@@ -1,0 +1,13 @@
+Preprocessing Configuration
+===========================
+Date: 2026-03-04T21:22:24.423550
+
+samples_per_attack: 7000
+benign_samples: 21000
+outlier_threshold: 3
+random_state: 42
+
+Attack types: ['ARP_MitM', 'SSL_Renegotiation', 'OS_Scan']
+
+Binary dataset: 36,803 rows
+Attack dataset: 16,843 rows

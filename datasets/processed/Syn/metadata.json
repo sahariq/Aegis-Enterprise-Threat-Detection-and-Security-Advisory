@@ -1,0 +1,68 @@
+{
+  "dataset_name": "Syn",
+  "features": [
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Total Length of Fwd Packets",
+    "Total Length of Bwd Packets",
+    "Fwd Packet Length Mean",
+    "Fwd Packet Length Std",
+    "Bwd Packet Length Mean",
+    "Bwd Packet Length Std",
+    "Flow Packets/s",
+    "Flow Bytes/s",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Fwd IAT Mean",
+    "Fwd IAT Std",
+    "Bwd IAT Mean",
+    "Bwd IAT Std",
+    "FIN Flag Count",
+    "SYN Flag Count",
+    "RST Flag Count",
+    "PSH Flag Count",
+    "ACK Flag Count",
+    "URG Flag Count",
+    "Fwd Header Length",
+    "Bwd Header Length",
+    "Subflow Fwd Packets",
+    "Subflow Bwd Packets",
+    "Subflow Fwd Bytes",
+    "Subflow Bwd Bytes",
+    "Protocol"
+  ],
+  "labels": [
+    "BENIGN",
+    "DDoS_SYN",
+    "DDoS_UDP",
+    "BRUTE_FTP",
+    "SCAN_PORT",
+    "MITM_ARP",
+    "DNS_EXFILTRATION"
+  ],
+  "split_ratio": "0.8/0.0/0.2",
+  "label_distribution": {
+    "train": {
+      "DDoS_SYN": 18966,
+      "BENIGN": 18965
+    },
+    "val": {},
+    "test": {
+      "BENIGN": 4742,
+      "DDoS_SYN": 4741
+    }
+  },
+  "sizes": {
+    "train": 37931,
+    "val": 0,
+    "test": 9483,
+    "total": 47414
+  },
+  "preprocessing": {
+    "normalization": "StandardScaler",
+    "imbalance_handling": "SMOTE",
+    "smote_ratio": 0.5,
+    "random_state": 42
+  }
+}

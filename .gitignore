@@ -183,16 +183,16 @@ overfitting_analysis/
 # Data files
 # ------------------------------------------------------------------------------
 datasets/raw/
-datasets/processed/
 processed/
-*.csv
-*.parquet
 *.feather
 *.hdf5
 *.arrow
 
-# Keep dataset index
+# Keep dataset index and processed datasets
 !datasets/index.yaml
+!datasets/processed/
+!datasets/processed/**
+datasets/processed/**/*.csv
 
 # Logs
 # ------------------------------------------------------------------------------

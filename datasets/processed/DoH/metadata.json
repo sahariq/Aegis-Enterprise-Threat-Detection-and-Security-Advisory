@@ -1,0 +1,57 @@
+{
+  "dataset": "CIRA-CIC-DoHBrw-2020",
+  "features": [
+    "Duration",
+    "FlowBytesSent",
+    "FlowSentRate",
+    "FlowBytesReceived",
+    "FlowReceivedRate",
+    "PacketLengthVariance",
+    "PacketLengthStandardDeviation",
+    "PacketLengthMean",
+    "PacketLengthMedian",
+    "PacketLengthMode",
+    "PacketLengthSkewFromMedian",
+    "PacketLengthSkewFromMode",
+    "PacketLengthCoefficientofVariation",
+    "PacketTimeVariance",
+    "PacketTimeStandardDeviation",
+    "PacketTimeMean",
+    "PacketTimeMedian",
+    "PacketTimeMode",
+    "PacketTimeSkewFromMedian",
+    "PacketTimeSkewFromMode",
+    "PacketTimeCoefficientofVariation",
+    "ResponseTimeTimeVariance",
+    "ResponseTimeTimeStandardDeviation",
+    "ResponseTimeTimeMean",
+    "ResponseTimeTimeMedian",
+    "ResponseTimeTimeMode",
+    "ResponseTimeTimeSkewFromMedian",
+    "ResponseTimeTimeSkewFromMode",
+    "ResponseTimeTimeCoefficientofVariation"
+  ],
+  "n_features": 29,
+  "labels": [
+    "NonDoH",
+    "Benign-DoH",
+    "Malicious-DoH"
+  ],
+  "label_encoding": {
+    "Benign-DoH": 0,
+    "Malicious-DoH": 1,
+    "NonDoH": 2
+  },
+  "split": "90/10 stratified",
+  "rf_params": {
+    "n_estimators": 100,
+    "max_depth": 20,
+    "max_features": "sqrt",
+    "criterion": "gini",
+    "bootstrap": true,
+    "n_jobs": -1,
+    "random_state": 42
+  },
+  "n_subsets": 3,
+  "n_cv_folds": 10
+}
