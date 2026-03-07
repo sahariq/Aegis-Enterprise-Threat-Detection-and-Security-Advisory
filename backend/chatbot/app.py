@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from typing import List, Dict, Any, Optional
 import uuid
 import json
+import os
 from datetime import datetime
 
 from .models import (
@@ -384,4 +385,7 @@ async def websocket_advisory(websocket: WebSocket, session_id: str):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8002, reload=True)
+    chatbot_host = os.getenv("CHATBOT_HOST", "127.0.0.1")
+    chatbot_port = int(os.getenv("CHATBOT_PORT", "8002"))
+    chatbot_reload = os.getenv("CHATBOT_RELOAD", "true").lower() == "true"
+    uvicorn.run(app, host=chatbot_host, port=chatbot_port, reload=chatbot_reload)

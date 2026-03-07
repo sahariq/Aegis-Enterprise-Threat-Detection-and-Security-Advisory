@@ -63,8 +63,8 @@ export function generateMockAlert(): Alert {
     src_ip: `${srcIpPrefix}${randInt(1, 254)}`,
     dst_ip: `${dstIpPrefix}${randInt(1, 254)}`,
     attack_type: attackType,
-    severity: severity as any,
-    status: 'NEW' as any,
+    severity,
+    status: 'NEW',
     score: attackType === 'BENIGN' ? randInRange(0.05, 0.3) : randInRange(0.6, 0.99),
     description: `Detected ${attackType.replace(/_/g, ' ')} activity`,
     tags: ['mock', 'simulated'],
@@ -231,12 +231,12 @@ export function createMockStream({ alertIntervalMs = 1500, metricsIntervalMs = 5
     if (!metricsTimer) {
       // emit an initial metrics snapshot immediately
       const initial = generateMockOverviewMetrics();
-      metricsListeners.forEach(cb => { try { cb(initial); } catch (e) {} });
+      metricsListeners.forEach(cb => { try { cb(initial); } catch { /* swallow listener error */ } });
 
       metricsTimer = setInterval(() => {
         // perturb metrics to simulate smooth changes
         const perturbed = perturbMetrics(metricsListeners.size ? generateMockOverviewMetrics() : generateMockOverviewMetrics());
-        metricsListeners.forEach(cb => { try { cb(perturbed); } catch (e) {} });
+        metricsListeners.forEach(cb => { try { cb(perturbed); } catch { /* swallow listener error */ } });
       }, metricsIntervalMs);
     }
   }

@@ -1,5 +1,6 @@
 import React from 'react';
 import { TrendingUp, AlertCircle, Radio, Zap } from 'lucide-react';
+import { formatDetectionRate } from '../../../utils/metricsFormat';
 
 interface MetricsCardsProps {
   summary: {
@@ -22,7 +23,7 @@ export const AnalyticsMetricsCards: React.FC<MetricsCardsProps> = ({ summary, lo
     },
     {
       label: 'Detection Rate',
-      value: `${summary?.detection_rate ?? 0}%`,
+      value: formatDetectionRate(summary?.detection_rate),
       icon: TrendingUp,
       color: '#34d399',
     },

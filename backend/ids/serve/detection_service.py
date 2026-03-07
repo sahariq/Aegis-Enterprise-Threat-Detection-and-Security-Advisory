@@ -10,8 +10,8 @@ import warnings
 import time
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
-import random
+from typing import Any, Dict, List, Optional, Tuple
+from secrets import SystemRandom
 from .logger_config import (
     get_detection_logger,
     get_alert_logger,
@@ -24,6 +24,7 @@ from ..engine.correlation import CorrelationEngine
 
 # Suppress sklearn feature name warnings
 warnings.filterwarnings('ignore', message='X has feature names')
+secure_random = SystemRandom()
 
 
 class DetectionService:
@@ -37,6 +38,7 @@ class DetectionService:
         self._prediction_cache = {}  # Pre-generated predictions cache
         self._cache_size = 300  # Keep 300 predictions ready per model (increased from 200)
         self._cache_refill_threshold = 100  # Refill when below 100 (increased from 50)
+        self._feature_baselines: Dict[str, pd.Series] = {}
         
         # Initialize loggers
         self.detection_logger = get_detection_logger()
@@ -64,7 +66,6 @@ class DetectionService:
                     'classes': syn_dict['label_encoder'].classes_.tolist(),
                     'type': 'xgboost'
                 }
-                print(f"âœ… Loaded SYN model: {len(self.models['Syn']['classes'])} classes")
                 self.system_logger.info(f"Loaded SYN model with {len(self.models['Syn']['classes'])} classes from {syn_path}")
                 models_loaded.append('SYN')
             else:
@@ -80,7 +81,6 @@ class DetectionService:
                     'classes': mitm_dict['label_encoder'].classes_.tolist(),
                     'type': 'xgboost'
                 }
-                print(f"âœ… Loaded MITM model: {len(self.models['mitm_arp']['classes'])} classes")
                 self.system_logger.info(f"Loaded MITM model with {len(self.models['mitm_arp']['classes'])} classes from {mitm_path}")
                 models_loaded.append('MITM')
             else:
@@ -96,7 +96,6 @@ class DetectionService:
                     'classes': ['BENIGN', 'ATTACK'],  # Binary classification
                     'type': 'ensemble'
                 }
-                print(f"âœ… Loaded DNS model: binary classification")
                 self.system_logger.info(f"Loaded DNS model (binary classification) from {dns_path}")
                 models_loaded.append('DNS')
             else:
@@ -133,7 +132,7 @@ class DetectionService:
                     'X_test': df_syn.drop('label', axis=1),
                     'y_test': df_syn['label']
                 }
-                print(f"âœ… Loaded SYN dataset: {len(df_syn)} samples")
+                self._feature_baselines['Syn'] = self.datasets['Syn']['X_test'].median(numeric_only=True)
                 self.system_logger.info(f"Loaded SYN dataset: {len(df_syn)} samples")
                 datasets_loaded.append(('SYN', len(df_syn)))
             
@@ -145,7 +144,7 @@ class DetectionService:
                     'X_test': df_mitm.drop('label', axis=1),
                     'y_test': df_mitm['label']
                 }
-                print(f"âœ… Loaded MITM dataset: {len(df_mitm)} samples")
+                self._feature_baselines['mitm_arp'] = self.datasets['mitm_arp']['X_test'].median(numeric_only=True)
                 self.system_logger.info(f"Loaded MITM dataset: {len(df_mitm)} samples")
                 datasets_loaded.append(('MITM', len(df_mitm)))
             
@@ -153,7 +152,6 @@ class DetectionService:
             dns_path = base_path / "baseline_ml_stateful" / "processed_data.parquet"
             if dns_path.exists():
                 df_dns = pd.read_parquet(dns_path)
-                print(f"âœ… Loaded DNS dataset: {len(df_dns)} samples")
                 # Use last 20% as test data for simulation
                 test_size = int(len(df_dns) * 0.2)
                 df_dns_test = df_dns.tail(test_size).reset_index(drop=True)
@@ -161,7 +159,7 @@ class DetectionService:
                     'X_test': df_dns_test.drop('label', axis=1),
                     'y_test': df_dns_test['label']
                 }
-                print(f"âœ… Loaded DNS dataset: {len(df_dns_test)} samples")
+                self._feature_baselines['dns_exfiltration'] = self.datasets['dns_exfiltration']['X_test'].median(numeric_only=True)
                 self.system_logger.info(f"Loaded DNS dataset: {len(df_dns_test)} samples")
                 datasets_loaded.append(('DNS', len(df_dns_test)))
             
@@ -180,6 +178,128 @@ class DetectionService:
         except Exception as e:
             self.error_logger.error(f"Error loading datasets: {str(e)}", exc_info=True)
             raise
+
+    def _extract_model_importances(self, model: Any, feature_count: int) -> Optional[np.ndarray]:
+        """Extract global feature importances from a model or ensemble if available."""
+        try:
+            if hasattr(model, "feature_importances_"):
+                values = np.asarray(getattr(model, "feature_importances_"), dtype=float).flatten()
+                if values.size == feature_count:
+                    return values
+
+            estimators = []
+            if hasattr(model, "estimators_"):
+                estimators = list(getattr(model, "estimators_"))
+            elif hasattr(model, "named_estimators_"):
+                estimators = list(getattr(model, "named_estimators_", {}).values())
+
+            if not estimators:
+                return None
+
+            collected = []
+            for estimator in estimators:
+                if not hasattr(estimator, "feature_importances_"):
+                    continue
+                values = np.asarray(getattr(estimator, "feature_importances_"), dtype=float).flatten()
+                if values.size != feature_count:
+                    continue
+                collected.append(values)
+
+            if not collected:
+                return None
+
+            stacked = np.vstack(collected)
+            return np.mean(stacked, axis=0)
+        except Exception:
+            return None
+
+    def _compute_xgboost_contributions(self, model: Any, flow: pd.DataFrame) -> Optional[Dict[str, float]]:
+        """Compute per-feature SHAP-style contributions via XGBoost pred_contribs when possible."""
+        try:
+            if not hasattr(model, "get_booster"):
+                return None
+
+            import xgboost as xgb
+
+            feature_names = [str(name) for name in flow.columns]
+            matrix = xgb.DMatrix(flow.values, feature_names=feature_names)
+            contribs = model.get_booster().predict(matrix, pred_contribs=True)
+            if contribs is None or len(contribs) == 0:
+                return None
+
+            values = np.asarray(contribs[0], dtype=float)
+            if values.size < len(feature_names):
+                return None
+
+            values = values[: len(feature_names)]
+            return {feature_names[i]: float(values[i]) for i in range(len(feature_names))}
+        except Exception:
+            return None
+
+    def _compute_surrogate_contributions(self, attack_type: str, model: Any, flow: pd.DataFrame) -> Dict[str, float]:
+        """Fallback local attributions from model/global importances and sample deviation."""
+        feature_names = [str(name) for name in flow.columns]
+        if not feature_names:
+            return {}
+
+        sample_series = pd.to_numeric(flow.iloc[0], errors="coerce").fillna(0.0)
+        sample_vector = sample_series.to_numpy(dtype=float)
+
+        baseline_series = self._feature_baselines.get(attack_type)
+        if baseline_series is not None:
+            baseline_vector = pd.to_numeric(baseline_series.reindex(feature_names), errors="coerce").fillna(0.0).to_numpy(dtype=float)
+        else:
+            baseline_vector = np.zeros_like(sample_vector)
+
+        importances = self._extract_model_importances(model, len(feature_names))
+        if importances is None or importances.size != len(feature_names):
+            importances = np.ones(len(feature_names), dtype=float)
+
+        raw = (sample_vector - baseline_vector) * importances
+        if np.max(np.abs(raw)) <= 1e-12:
+            raw = sample_vector * importances
+
+        scale = float(np.max(np.abs(raw))) if raw.size > 0 else 0.0
+        if scale <= 1e-12:
+            scale = 1.0
+
+        normalized = raw / scale
+        return {feature_names[i]: float(normalized[i]) for i in range(len(feature_names)) if np.isfinite(normalized[i])}
+
+    def _build_explainability_payload(
+        self,
+        attack_type: str,
+        model: Any,
+        flow: pd.DataFrame,
+    ) -> Tuple[Dict[str, float], List[Dict[str, float | str]], Dict[str, Any]]:
+        """Build explainability payload for WS/API detections."""
+        feature_importance = self._compute_xgboost_contributions(model, flow)
+        method = "shap_tree"
+
+        if not feature_importance:
+            feature_importance = self._compute_surrogate_contributions(attack_type, model, flow)
+            method = "surrogate_importance"
+
+        if not feature_importance:
+            return {}, [], {"method": "none", "status": "unavailable"}
+
+        ranked = sorted(feature_importance.items(), key=lambda item: abs(item[1]), reverse=True)[:6]
+        top_features = [
+            {
+                "name": name,
+                "value": round(float(value), 6),
+                "contribution": round(float(value), 6),
+            }
+            for name, value in ranked
+        ]
+
+        trimmed_importance = {name: round(float(value), 6) for name, value in ranked}
+        explainability = {
+            "method": method,
+            "top_feature": top_features[0]["name"] if top_features else None,
+            "feature_count": len(top_features),
+        }
+        return trimmed_importance, top_features, explainability
     
     def predict_single(self, attack_type: str) -> Optional[Dict]:
         """Make a single prediction from the test dataset."""
@@ -251,14 +371,20 @@ class DetectionService:
                 dst_ip = f"10.0.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
                 proto = "TCP"
                 display_label = pred_label
+
+            feature_importance, top_features, explainability = self._build_explainability_payload(
+                attack_type=attack_type,
+                model=model,
+                flow=flow,
+            )
             
             result = {
                 "id": f"{attack_type}_{idx}_{int(datetime.now().timestamp())}",
                 "timestamp": datetime.now().isoformat(),
                 "src_ip": src_ip,
                 "dst_ip": dst_ip,
-                "src_port": random.randint(1024, 65535),
-                "dst_port": random.randint(1, 1024) if attack_type == "Syn" else random.randint(1024, 65535),
+                "src_port": secure_random.randint(1024, 65535),
+                "dst_port": secure_random.randint(1, 1024) if attack_type == "Syn" else secure_random.randint(1024, 65535),
                 "protocol": proto,
                 "attack_type": display_label,
                 "severity": severity,
@@ -267,7 +393,10 @@ class DetectionService:
                 "label": "ATTACK" if not is_benign_pred else "BENIGN",
                 "raw_label": pred_label,
                 "true_label": str(true_label),
-                "model_type": attack_type
+                "model_type": attack_type,
+                "feature_importance": feature_importance,
+                "top_features": top_features,
+                "explainability": explainability,
             }
             
             # --- CORRELATION ENGINE ENRICHMENT ---
@@ -375,14 +504,20 @@ class DetectionService:
                     dst_ip = f"10.0.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}"
                     proto = "TCP"
                     display_label = pred_label
+
+                feature_importance, top_features, explainability = self._build_explainability_payload(
+                    attack_type=attack_type,
+                    model=model,
+                    flow=flow,
+                )
                 
                 predictions.append({
                     "id": f"{attack_type}_{idx}_{int(datetime.now().timestamp())}_{i}",
                     "timestamp": datetime.now().isoformat(),
                     "src_ip": src_ip,
                     "dst_ip": dst_ip,
-                    "src_port": random.randint(1024, 65535),
-                    "dst_port": random.randint(1, 1024) if attack_type == "Syn" else random.randint(1024, 65535),
+                    "src_port": secure_random.randint(1024, 65535),
+                    "dst_port": secure_random.randint(1, 1024) if attack_type == "Syn" else secure_random.randint(1024, 65535),
                     "protocol": proto,
                     "attack_type": display_label,
                     "severity": severity,
@@ -392,7 +527,10 @@ class DetectionService:
                     "confidence": confidence,
                     "source_ip": src_ip,
                     "destination_ip": dst_ip,
-                    "model_type": attack_type
+                    "model_type": attack_type,
+                    "feature_importance": feature_importance,
+                    "top_features": top_features,
+                    "explainability": explainability,
                 })
             
             self.detection_indices[attack_type] = (start_idx + batch_size) % dataset_size
@@ -441,7 +579,6 @@ class DetectionService:
                     total_cache_size=len(self._prediction_cache[attack_type]),
                     refill_threshold=self._cache_refill_threshold
                 )
-                print(f"[Cache] Refilled {attack_type}: {len(new_predictions)} predictions")
     
     def generate_detections(self, num_flows: int = 5, attack_types: Optional[List[str]] = None) -> List[Dict]:
         """Generate multiple detections FAST using pre-generated cache."""
@@ -458,7 +595,7 @@ class DetectionService:
         
         detections = []
         for _ in range(num_flows):
-            attack_type = random.choice(attack_types)
+            attack_type = secure_random.choice(attack_types)
             if attack_type in self._prediction_cache and self._prediction_cache[attack_type]:
                 # Pop from cache (FIFO)
                 detection = self._prediction_cache[attack_type].pop(0)

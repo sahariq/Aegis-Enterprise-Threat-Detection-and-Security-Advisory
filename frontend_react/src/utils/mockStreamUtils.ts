@@ -3,6 +3,8 @@
  * Centralized utilities for managing mock stream state consistently across the app
  */
 
+const IS_DEV = import.meta.env.DEV === true;
+
 // Get current mock stream state from localStorage
 export function getMockStreamState(): boolean {
   try {
@@ -22,9 +24,9 @@ export function setMockStreamState(enabled: boolean): void {
       detail: { enabled }
     }));
     
-    console.log(`Mock stream ${enabled ? 'enabled' : 'disabled'}`);
+    if (IS_DEV) console.log(`Mock stream ${enabled ? 'enabled' : 'disabled'}`);
   } catch (error) {
-    console.error('Failed to set mock stream state:', error);
+    if (IS_DEV) console.error('Failed to set mock stream state:', error);
   }
 }
 
@@ -50,7 +52,7 @@ export async function withMockFallback<T>(
 ): Promise<T> {
   // If mock is ON, use mock data directly
   if (shouldUseMockData(systemStatus)) {
-    console.log(`${logPrefix} Using mock data (Mock: ON)`);
+    if (IS_DEV) console.log(`${logPrefix} Using mock data (Mock: ON)`);
     return mockDataGenerator();
   }
 
@@ -60,7 +62,7 @@ export async function withMockFallback<T>(
   } catch (error) {
     // If API fails and mock is available, fall back to mock
     if (systemStatus.mockStream === 'ON') {
-      console.log(`${logPrefix} API failed, using mock fallback`);
+      if (IS_DEV) console.log(`${logPrefix} API failed, using mock fallback`);
       return mockDataGenerator();
     }
     // Otherwise, re-throw the error

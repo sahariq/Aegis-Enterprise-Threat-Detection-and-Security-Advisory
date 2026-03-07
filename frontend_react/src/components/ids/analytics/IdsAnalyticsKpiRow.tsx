@@ -1,4 +1,5 @@
 import React from "react";
+import { formatDetectionRate } from "../../../utils/metricsFormat";
 
 interface KpiCardProps {
   label: string;
@@ -71,7 +72,7 @@ export const IdsAnalyticsKpiRow: React.FC<IdsAnalyticsKpiRowProps> = ({
       />
       <KpiCard
         label="Detection Rate"
-        value={detectionRate !== null ? `${detectionRate.toFixed(1)}%` : "N/A"}
+        value={formatDetectionRate(detectionRate)}
         subtext="Non-benign alerts"
         emphasis="primary"
       />

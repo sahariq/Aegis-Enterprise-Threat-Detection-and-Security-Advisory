@@ -48,6 +48,7 @@ httpx>=0.25.0             # ADDED: For async API calls in chatbot
 # ------------------------------------------------------------------------------
 python-dotenv>=1.0.0
 pyyaml>=6.0
+defusedxml>=0.7.1
 joblib>=1.3.0
 pydantic>=2.5.0           # ADDED: For data validation in chatbot
 python-jose[cryptography]>=3.3.0  # ADDED: For JWT authentication in chatbot

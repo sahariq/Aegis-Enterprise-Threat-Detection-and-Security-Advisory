@@ -6,6 +6,7 @@ import { generateMetricsOverview, generateMonthlyThreats } from "../utils/mockDa
 import ThreatsDetectedCard from "../components/charts/ThreatsDetectedCard.tsx";
 import { StatCard, StatusPill } from "../components/common";
 import { useSystemStatus } from "../hooks/useSystemStatus.ts";
+import { formatDetectionRate } from "../utils/metricsFormat.ts";
 
 function MetricsPage() {
   const [metrics, setMetrics] = useState(null);
@@ -164,7 +165,7 @@ function MetricsPage() {
                 {loading
                   ? "…"
                   : metrics?.detection_rate != null
-                    ? `${(metrics.detection_rate * 100).toFixed(1)}%`
+                    ? formatDetectionRate(metrics.detection_rate)
                     : "N/A"}
               </div>
             </div>
