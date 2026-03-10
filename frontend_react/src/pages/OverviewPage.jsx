@@ -5,6 +5,7 @@ import { getMetricsOverview, getSystemStatus, checkHealth } from "../api/aegisCl
 import { StatCard, StatusPill } from "../components/common";
 import { useSystemStatus } from "../hooks/useSystemStatus.ts";
 import { generateMetricsOverview } from "../utils/mockDataGenerator.ts";
+import { formatDetectionRate } from "../utils/metricsFormat.ts";
 
 function OverviewPage() {
   const [metrics, setMetrics] = useState(null);
@@ -77,7 +78,7 @@ function OverviewPage() {
   const totalAlerts = metrics?.total_alerts ?? 0;
   const detectionRate =
     metrics?.detection_rate != null
-      ? `${(metrics.detection_rate * 100).toFixed(1)}%`
+      ? formatDetectionRate(metrics.detection_rate)
       : "N/A";
 
   // Determine IDS status

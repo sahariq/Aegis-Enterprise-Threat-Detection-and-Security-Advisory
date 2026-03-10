@@ -1,15 +1,19 @@
 ﻿import asyncio
 import json
 import os
-import random
+import subprocess
+from secrets import SystemRandom
+from threading import Lock
 import time
 from datetime import datetime
 from pathlib import Path
 from dataclasses import asdict
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
+from uuid import uuid4
 
 from fastapi import FastAPI, WebSocket, HTTPException, Query, Path as PathParam, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.websockets import WebSocketDisconnect, WebSocketState
 from pydantic import BaseModel
 
 # local imports
@@ -25,9 +29,16 @@ from ids.serve.logger_config import get_audit_logger, get_error_logger, get_syst
 audit_logger = get_audit_logger()
 error_logger = get_error_logger()
 system_logger = get_system_logger()
+secure_random = SystemRandom()
 
 # Import pentest router
 from pentest.api import router as pentest_router
+
+# Import mock mode router
+from ids.serve.mock_mode_router import router as mock_mode_router
+
+# Import mock mode controller
+from ids.mock_mode_controller import MockModeController
 
 # ---------------------------------------------------------------------
 # App setup
@@ -36,6 +47,7 @@ app = FastAPI(title="Aegis IDS Mock Service", version="0.2.0")
 
 # Include routers
 app.include_router(pentest_router)
+app.include_router(mock_mode_router)
 
 # Import and include Mock Auth router
 from ids.serve.mock_auth import router as auth_router
@@ -101,37 +113,236 @@ async def log_requests(request: Request, call_next):
 @app.on_event("startup")
 async def load_mock_and_models():
     system_logger.info("[Startup] Loading detection models...")
-    print("[Startup] Loading detection models...")
     models.load_models()
     
     # Load detection service models
     system_logger.info("[Startup] Loading detection service...")
-    print("[Startup] Loading detection service...")
     detection_service.load_models()
     detection_service.load_datasets()
     
     # Pre-fill prediction cache for instant responses
     system_logger.info("[Startup] Pre-filling prediction cache for fast responses...")
-    print("[Startup] Pre-filling prediction cache for fast responses...")
     detection_service._ensure_cache_filled()
-    system_logger.info("[Startup] âœ… System ready with pre-generated predictions!")
-    print("[Startup] âœ… System ready with pre-generated predictions!")
+    
+    # Initialize mock mode controller
+    mock_controller = MockModeController(model_registry=models)
+    from ids.serve.mock_mode_router import set_mock_controller
+    set_mock_controller(mock_controller)
+    app.state.mock_controller = mock_controller
+    
+    # Initialize runtime mode state (mutable)
+    app.state.current_mode = os.getenv("MODE", "static").lower()
+
+    # Restore IDS mitigation runtime state from disk
+    _load_runtime_state()
+    
+    system_logger.info(f"[Startup] System ready! Mode: {app.state.current_mode}")
 
 # ---------------------------------------------------------------------
 # Environment mode
 # ---------------------------------------------------------------------
-# MODE=demo â†’ random simulated alerts
-# MODE=static â†’ fixed seed list
-# MODE=live â†’ read from live_alerts.json (real packet capture)
-MODE = os.getenv("MODE", "static").lower()
-DEMO_MODE = MODE == "demo"
-LIVE_MODE = MODE == "live"
+# MODE=demo -> random simulated alerts
+# MODE=static -> fixed seed list
+# MODE=live -> read from live_alerts.json (real packet capture)
+
+# Functions to get current mode (mutable at runtime)
+def get_current_mode():
+    if not hasattr(app.state, 'current_mode'):
+        app.state.current_mode = os.getenv("MODE", "static").lower()
+    return app.state.current_mode
+
+def is_demo_mode():
+    return get_current_mode() == "demo"
+
+def is_live_mode():
+    return get_current_mode() == "live"
 
 # Load static alerts (used in static mode)
 ALERTS: List[dict] = load_alert_seed() or []
 
 # Live alerts file
-LIVE_ALERTS_FILE = "live_alerts.json"
+def _resolve_live_alerts_path() -> Path:
+    configured = os.getenv("LIVE_ALERTS_FILE")
+    if configured:
+        return Path(configured).expanduser().resolve()
+
+    candidates = [
+        Path.cwd() / "live_alerts.json",
+        Path(__file__).resolve().parents[3] / "live_alerts.json",
+        Path(__file__).resolve().parents[2] / "live_alerts.json",
+    ]
+
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+
+    return candidates[0]
+
+
+LIVE_ALERTS_PATH = _resolve_live_alerts_path()
+
+# IDS mitigation runtime state
+BLOCKED_IPS: set[str] = set()
+FALSE_POSITIVE_FEEDBACK: List[Dict[str, Any]] = []
+MITIGATION_ACTIONS: List[Dict[str, Any]] = []
+STATE_LOCK = Lock()
+
+
+def _get_actions_state_file() -> Path:
+    configured_path = os.getenv("IDS_ACTIONS_STATE_FILE")
+    if configured_path:
+        return Path(configured_path)
+    return Path(__file__).resolve().parents[3] / "seed" / "ids_runtime_actions.json"
+
+
+ACTIONS_STATE_FILE = _get_actions_state_file()
+
+
+def _trim_runtime_state() -> None:
+    if len(FALSE_POSITIVE_FEEDBACK) > 5000:
+        del FALSE_POSITIVE_FEEDBACK[: len(FALSE_POSITIVE_FEEDBACK) - 5000]
+    if len(MITIGATION_ACTIONS) > 2000:
+        del MITIGATION_ACTIONS[: len(MITIGATION_ACTIONS) - 2000]
+
+
+def _save_runtime_state() -> None:
+    with STATE_LOCK:
+        payload = {
+            "version": 1,
+            "saved_at": datetime.utcnow().isoformat() + "Z",
+            "blocked_ips": sorted(BLOCKED_IPS),
+            "false_positive_feedback": list(FALSE_POSITIVE_FEEDBACK),
+            "mitigation_actions": list(MITIGATION_ACTIONS),
+        }
+
+    try:
+        ACTIONS_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        temp_file = ACTIONS_STATE_FILE.with_suffix(ACTIONS_STATE_FILE.suffix + ".tmp")
+        temp_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        temp_file.replace(ACTIONS_STATE_FILE)
+    except Exception as exc:
+        error_logger.error(f"Failed to persist IDS runtime state: {exc}")
+
+
+def _load_runtime_state() -> None:
+    if not ACTIONS_STATE_FILE.exists():
+        system_logger.info(f"[Startup] No IDS runtime state file found at {ACTIONS_STATE_FILE}")
+        return
+
+    try:
+        data = json.loads(ACTIONS_STATE_FILE.read_text(encoding="utf-8"))
+
+        blocked_ips = data.get("blocked_ips", [])
+        feedback_records = data.get("false_positive_feedback", [])
+        mitigation_actions = data.get("mitigation_actions", [])
+
+        with STATE_LOCK:
+            BLOCKED_IPS.clear()
+            BLOCKED_IPS.update(str(ip).strip() for ip in blocked_ips if str(ip).strip())
+
+            FALSE_POSITIVE_FEEDBACK.clear()
+            FALSE_POSITIVE_FEEDBACK.extend(feedback_records if isinstance(feedback_records, list) else [])
+
+            MITIGATION_ACTIONS.clear()
+            MITIGATION_ACTIONS.extend(mitigation_actions if isinstance(mitigation_actions, list) else [])
+
+            _trim_runtime_state()
+
+        system_logger.info(
+            "[Startup] Restored IDS runtime state: "
+            f"blocked_ips={len(BLOCKED_IPS)}, "
+            f"feedback={len(FALSE_POSITIVE_FEEDBACK)}, "
+            f"actions={len(MITIGATION_ACTIONS)}"
+        )
+    except Exception as exc:
+        error_logger.error(f"Failed to load IDS runtime state from {ACTIONS_STATE_FILE}: {exc}")
+
+
+class BlockIpRequest(BaseModel):
+    alertId: Optional[str] = None
+    ip: str
+    attackType: Optional[str] = None
+
+
+class FalsePositiveRequest(BaseModel):
+    alertId: str
+    label: Optional[str] = None
+    confidence: Optional[float] = None
+    severity: Optional[str] = None
+    sourceIp: Optional[str] = None
+    destinationIp: Optional[str] = None
+    features: Optional[List[Dict[str, Any]]] = None
+    modelSignals: Optional[Dict[str, float]] = None
+
+
+class ActionResponse(BaseModel):
+    success: bool
+    message: str
+    blocked_ips_count: Optional[int] = None
+    feedback_count: Optional[int] = None
+    firewall_applied: Optional[bool] = None
+
+
+def _apply_firewall_block(ip: str) -> tuple[bool, str]:
+    firewall_mode = os.getenv("IDS_FIREWALL_MODE", "dry-run").strip().lower()
+    if firewall_mode not in {"disabled", "dry-run", "enforce"}:
+        firewall_mode = "dry-run"
+
+    if firewall_mode == "disabled":
+        return False, "Firewall integration disabled (IDS_FIREWALL_MODE=disabled)"
+
+    if firewall_mode == "dry-run":
+        return False, "Firewall dry-run mode active (IDS_FIREWALL_MODE=dry-run)"
+
+    attempts: List[str] = []
+    command_candidates: List[List[str]] = [
+        ["nft", "add", "rule", "inet", "filter", "input", "ip", "saddr", ip, "drop"],
+        ["iptables", "-I", "INPUT", "-s", ip, "-j", "DROP"],
+    ]
+
+    for command in command_candidates:
+        try:
+            subprocess.run(command, check=True, capture_output=True, text=True)
+            return True, f"Firewall rule applied via {command[0]}"
+        except FileNotFoundError:
+            attempts.append(f"{command[0]} not found")
+        except subprocess.CalledProcessError as exc:
+            stderr = (exc.stderr or "").strip()
+            attempts.append(f"{command[0]} failed: {stderr or exc.returncode}")
+
+    details = "; ".join(attempts) if attempts else "unknown firewall error"
+    return False, f"Firewall command failed ({details})"
+
+
+def _extract_source_ip(alert: Dict[str, Any]) -> Optional[str]:
+    return alert.get("src_ip") or alert.get("source_ip") or alert.get("sourceIp")
+
+
+def _is_ip_blocked(ip: Optional[str]) -> bool:
+    if not ip:
+        return False
+    with STATE_LOCK:
+        return ip in BLOCKED_IPS
+
+
+def _filter_blocked_alerts(alerts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    with STATE_LOCK:
+        if not BLOCKED_IPS:
+            return alerts
+        blocked_snapshot = set(BLOCKED_IPS)
+
+    if not blocked_snapshot:
+        return alerts
+    return [alert for alert in alerts if _extract_source_ip(alert) not in blocked_snapshot]
+
+
+async def _safe_websocket_close(websocket: WebSocket) -> None:
+    if websocket.application_state == WebSocketState.DISCONNECTED:
+        return
+    try:
+        await websocket.close()
+    except RuntimeError:
+        return
 
 
 # ---------------------------------------------------------------------
@@ -167,12 +378,13 @@ def health():
     return {
         "status": "ok",
         "service": "ids-mock",
-        "mode": MODE,
+        "mode": get_current_mode(),
         "alerts_loaded": len(ALERTS),
     }
 
 
 @app.get("/api/alerts")
+@app.get("/api/alerts/")
 def get_alerts():
     """
     Return alerts depending on mode.
@@ -180,22 +392,31 @@ def get_alerts():
     - live mode: return alerts from live capture
     - static mode: return preloaded seed alerts
     """
-    if DEMO_MODE:
-        return [random_flow()]
-    elif LIVE_MODE:
+    mode = get_current_mode()
+    system_logger.debug(f"/api/alerts requested in mode={mode}, alerts_loaded={len(ALERTS)}")
+    
+    if is_demo_mode():
+        result = [random_flow()]
+        result = _filter_blocked_alerts(result)
+        return result
+    elif is_live_mode():
         # Read from live capture file
-        if os.path.exists(LIVE_ALERTS_FILE):
+        if LIVE_ALERTS_PATH.exists():
             try:
-                with open(LIVE_ALERTS_FILE, 'r') as f:
+                with LIVE_ALERTS_PATH.open('r', encoding='utf-8') as f:
                     lines = f.readlines()
                     # Get last 50 alerts
                     recent_lines = lines[-50:] if len(lines) > 50 else lines
                     alerts = [json.loads(line.strip()) for line in recent_lines if line.strip()]
+                    alerts = _filter_blocked_alerts(alerts)
                     return alerts
-            except:
+            except Exception as e:
+                error_logger.warning(f"Failed reading live alerts file: {e}")
                 return []
+            system_logger.debug(f"Live alerts file not found at {LIVE_ALERTS_PATH}")
         return []
-    return ALERTS
+    
+    return _filter_blocked_alerts(ALERTS)
 
 
 @app.get("/api/alerts/{alert_id}")
@@ -205,6 +426,201 @@ def get_alert(alert_id: str):
         if alert["id"] == alert_id:
             return alert
     return {"error": f"Alert {alert_id} not found"}
+
+
+@app.get("/api/stats")
+@app.get("/api/stats/")
+def get_stats():
+    """
+    Return alert statistics.
+    Calculates stats from current alerts.
+    """
+    alerts = get_alerts()
+    
+    # Calculate statistics
+    stats = {
+        "total": len(alerts),
+        "bySeverity": {
+            "critical": sum(1 for a in alerts if a.get("severity") == "critical"),
+            "high": sum(1 for a in alerts if a.get("severity") == "high"),
+            "medium": sum(1 for a in alerts if a.get("severity") == "medium"),
+            "low": sum(1 for a in alerts if a.get("severity") == "low"),
+        },
+        "byAttackType": {},
+        "detectionRate": 95,
+        "riskScore": 0,
+        "responseTime": 150,
+    }
+    
+    # Count by attack type
+    for alert in alerts:
+        attack_type = alert.get("attack_type", "Unknown")
+        stats["byAttackType"][attack_type] = stats["byAttackType"].get(attack_type, 0) + 1
+    
+    # Calculate risk score (0-100)
+    if stats["total"] > 0:
+        stats["riskScore"] = min(
+            100,
+            (stats["bySeverity"]["critical"] * 40 +
+             stats["bySeverity"]["high"] * 20 +
+             stats["bySeverity"]["medium"] * 10 +
+             stats["bySeverity"]["low"] * 5) / stats["total"]
+        )
+    
+    return stats
+
+
+@app.post("/api/ids/actions/block-ip", response_model=ActionResponse)
+def block_ip_action(request: BlockIpRequest):
+    """Register a source IP as blocked for IDS alert suppression and mitigation tracking."""
+    ip = request.ip.strip()
+    if not ip:
+        raise HTTPException(status_code=400, detail="IP is required")
+
+    action = {
+        "id": f"act-{uuid4()}",
+        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "type": "block_ip",
+        "ip": ip,
+        "alert_id": request.alertId,
+        "attack_type": request.attackType,
+        "status": "pending",
+    }
+
+    with STATE_LOCK:
+        already_blocked = ip in BLOCKED_IPS
+        BLOCKED_IPS.add(ip)
+        action["already_blocked"] = already_blocked
+        MITIGATION_ACTIONS.append(action)
+        _trim_runtime_state()
+
+    firewall_applied, firewall_message = _apply_firewall_block(ip)
+    action["firewall_applied"] = firewall_applied
+    action["firewall_message"] = firewall_message
+    action["status"] = "success" if firewall_applied else "dry_run_ok"
+
+    _save_runtime_state()
+
+    log_with_extra(
+        audit_logger,
+        20,
+        "IDS mitigation action: block_ip",
+        action_type="block_ip",
+        ip=ip,
+        alert_id=request.alertId,
+        attack_type=request.attackType,
+        already_blocked=already_blocked,
+        firewall_applied=firewall_applied,
+        firewall_message=firewall_message,
+    )
+
+    message = f"IP {ip} already blocked" if already_blocked else f"IP {ip} blocked successfully"
+    message = f"{message} • {firewall_message}"
+    with STATE_LOCK:
+        blocked_count = len(BLOCKED_IPS)
+
+    return ActionResponse(
+        success=True,
+        message=message,
+        blocked_ips_count=blocked_count,
+        firewall_applied=firewall_applied,
+    )
+
+
+@app.post("/api/ids/actions/false-positive", response_model=ActionResponse)
+def false_positive_action(request: FalsePositiveRequest):
+    """Record analyst false-positive feedback for retraining pipelines."""
+    feature_count = len(request.features or [])
+    record = {
+        "id": f"fb-{uuid4()}",
+        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "alert_id": request.alertId,
+        "label": request.label,
+        "confidence": request.confidence,
+        "severity": request.severity,
+        "source_ip": request.sourceIp,
+        "destination_ip": request.destinationIp,
+        "features": request.features or [],
+        "model_signals": request.modelSignals or {},
+        "feature_count": feature_count,
+        "status": "queued",
+    }
+
+    action = {
+        "id": f"act-{uuid4()}",
+        "timestamp": record["timestamp"],
+        "type": "false_positive",
+        "ip": request.sourceIp,
+        "alert_id": request.alertId,
+        "attack_type": request.label,
+        "status": "queued",
+        "feature_count": feature_count,
+    }
+
+    with STATE_LOCK:
+        FALSE_POSITIVE_FEEDBACK.append(record)
+        MITIGATION_ACTIONS.append(action)
+        _trim_runtime_state()
+
+    _save_runtime_state()
+
+    log_with_extra(
+        audit_logger,
+        20,
+        "IDS feedback action: false_positive",
+        action_type="false_positive",
+        alert_id=request.alertId,
+        label=request.label,
+        confidence=request.confidence,
+        severity=request.severity,
+        feature_count=feature_count,
+    )
+
+    with STATE_LOCK:
+        feedback_count = len(FALSE_POSITIVE_FEEDBACK)
+
+    return ActionResponse(
+        success=True,
+        message=f"False positive feedback queued for {request.alertId} (features: {feature_count})",
+        feedback_count=feedback_count,
+    )
+
+
+@app.get("/api/ids/actions/block-list")
+def get_block_list():
+    """Return currently blocked source IP addresses."""
+    with STATE_LOCK:
+        blocked_ips = sorted(BLOCKED_IPS)
+
+    return {
+        "count": len(blocked_ips),
+        "ips": blocked_ips,
+    }
+
+
+@app.get("/api/ids/actions/feedback")
+def get_false_positive_feedback(limit: int = Query(100, ge=1, le=1000)):
+    """Return recent false-positive feedback records."""
+    with STATE_LOCK:
+        records = list(FALSE_POSITIVE_FEEDBACK[-limit:])
+
+    return {
+        "count": len(records),
+        "records": records,
+    }
+
+
+@app.get("/api/ids/actions/history")
+def get_mitigation_history(limit: int = Query(100, ge=1, le=1000)):
+    """Return recent mitigation actions for analyst audit timelines."""
+    with STATE_LOCK:
+        records = list(MITIGATION_ACTIONS[-limit:])
+
+    records.reverse()
+    return {
+        "count": len(records),
+        "records": records,
+    }
 
 
 @app.get("/api/models/status")
@@ -493,7 +909,7 @@ async def ws_live_detection(websocket: WebSocket):
     Continuously generates detections from test datasets using loaded models.
     """
     await websocket.accept()
-    
+
     try:
         while True:
             # Generate a single detection (randomly choose attack type)
@@ -501,13 +917,17 @@ async def ws_live_detection(websocket: WebSocket):
             
             if detections:
                 detection = detections[0]
-                await websocket.send_text(json.dumps(detection))
+                if not _is_ip_blocked(_extract_source_ip(detection)):
+                    await websocket.send_text(json.dumps(detection))
             
             # Wait before next detection (adjustable rate)
-            await asyncio.sleep(random.uniform(0.5, 2.0))
+            await asyncio.sleep(secure_random.uniform(0.5, 2.0))
+    except WebSocketDisconnect:
+        system_logger.debug("WebSocket /ws/detection/live disconnected")
     except Exception as e:
-        print(f"WebSocket error: {e}")
-        await websocket.close()
+        error_logger.error(f"WebSocket /ws/detection/live error: {e}")
+    finally:
+        await _safe_websocket_close(websocket)
 
 
 @app.websocket("/ws/alerts")
@@ -520,42 +940,49 @@ async def ws_alerts(websocket: WebSocket):
     """
     await websocket.accept()
 
-    # --- LIVE MODE ---
-    if LIVE_MODE:
-        last_position = 0
-        while True:
-            if os.path.exists(LIVE_ALERTS_FILE):
-                try:
-                    with open(LIVE_ALERTS_FILE, 'r') as f:
-                        f.seek(last_position)
-                        lines = f.readlines()
-                        last_position = f.tell()
-                        
-                        for line in lines:
-                            if line.strip():
-                                alert = json.loads(line.strip())
-                                await websocket.send_text(json.dumps(alert))
-                except:
-                    pass
-            await asyncio.sleep(0.5)
+    try:
+        # --- LIVE MODE ---
+        if is_live_mode():
+            last_position = 0
+            while True:
+                if LIVE_ALERTS_PATH.exists():
+                    try:
+                        with LIVE_ALERTS_PATH.open('r', encoding='utf-8') as f:
+                            f.seek(last_position)
+                            lines = f.readlines()
+                            last_position = f.tell()
 
-    # --- DEMO MODE ---
-    elif DEMO_MODE:
-        while True:
-            alert = random_flow()
-            await websocket.send_text(json.dumps(alert))
-            await asyncio.sleep(random.uniform(1.0, 2.5))
+                            for line in lines:
+                                if line.strip():
+                                    alert = json.loads(line.strip())
+                                    if not _is_ip_blocked(_extract_source_ip(alert)):
+                                        await websocket.send_text(json.dumps(alert))
+                    except Exception:
+                        error_logger.warning("Failed to read/parse live alerts stream chunk")
+                await asyncio.sleep(0.5)
 
-    # --- STATIC MODE ---
-    else:
-        if not ALERTS:
-            await websocket.send_text(json.dumps({"info": "no alerts found"}))
+        # --- DEMO MODE ---
+        elif is_demo_mode():
+            while True:
+                alert = random_flow()
+                if not _is_ip_blocked(_extract_source_ip(alert)):
+                    await websocket.send_text(json.dumps(alert))
+                await asyncio.sleep(secure_random.uniform(1.0, 2.5))
+
+        # --- STATIC MODE ---
         else:
-            for alert in ALERTS:
-                alert["timestamp"] = datetime.utcnow().isoformat() + "Z"
-                await websocket.send_text(json.dumps(alert))
-                await asyncio.sleep(1.5)
-        await websocket.close()
+            if not ALERTS:
+                await websocket.send_text(json.dumps({"info": "no alerts found"}))
+            else:
+                for alert in ALERTS:
+                    alert["timestamp"] = datetime.utcnow().isoformat() + "Z"
+                    if not _is_ip_blocked(_extract_source_ip(alert)):
+                        await websocket.send_text(json.dumps(alert))
+                    await asyncio.sleep(1.5)
+    except WebSocketDisconnect:
+        system_logger.debug("WebSocket /ws/alerts disconnected")
+    finally:
+        await _safe_websocket_close(websocket)
 
 
 # ---------------------------------------------------------------------

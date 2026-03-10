@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import { spawn } from "child_process";
 import path from "path";
+import fs from "fs";
 import { fileURLToPath } from "url";
 import http from "http";
 import httpProxy from "http-proxy";
@@ -26,18 +27,46 @@ app.use(cors());
 let authProcess = null;
 let pythonProcess = null;
 
+function resolvePythonCommand() {
+  const workspaceRoot = path.resolve(__dirname, "../../");
+  const venvFromEnv = process.env.VIRTUAL_ENV
+    ? path.join(
+        process.env.VIRTUAL_ENV,
+        process.platform === "win32" ? "Scripts" : "bin",
+        process.platform === "win32" ? "python.exe" : "python"
+      )
+    : null;
+
+  const candidates = [
+    process.env.PYTHON_CMD,
+    venvFromEnv,
+    path.join(workspaceRoot, ".venv", process.platform === "win32" ? "Scripts" : "bin", process.platform === "win32" ? "python.exe" : "python"),
+    path.join(workspaceRoot, "venv", process.platform === "win32" ? "Scripts" : "bin", process.platform === "win32" ? "python.exe" : "python"),
+    process.platform === "win32" ? "python" : "python3",
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    const hasPathSeparator = candidate.includes("/") || candidate.includes("\\");
+    if (!hasPathSeparator || fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return process.platform === "win32" ? "python" : "python3";
+}
+
 function startAuthBackend() {
   return new Promise((resolve, reject) => {
     console.log("🚀 Starting Auth Backend (Node.js)...");
-
+    
     // Use node directly to run the auth backend server
     authProcess = spawn("node", ["server.js"], {
       cwd: path.resolve(__dirname, "../../backend_auth"),
       stdio: "inherit",
-      env: {
+      env: { 
         ...process.env,
-        PORT: "5001", // Explicitly set port for auth backend
-      },
+        PORT: "5001"  // Explicitly set port for auth backend
+      }
     });
 
     authProcess.on("error", (err) => {
@@ -58,38 +87,39 @@ function startPythonBackend() {
   return new Promise((resolve, reject) => {
     console.log("🚀 Starting Python FastAPI backend (IDS + Pentest)...");
 
-    // Use python3 on Linux/WSL, python on Windows
-    const pythonCmd = process.platform === "win32" ? "python" : "python3";
-
-    pythonProcess = spawn(
-      pythonCmd,
-      [
-        "-m",
-        "uvicorn",
-        "backend.ids.serve.app:app",
-        "--host",
-        "0.0.0.0",
-        "--port",
-        "8000",
-      ],
-      {
-        cwd: path.resolve(__dirname, "../../"),
-        stdio: "inherit",
-        env: { ...process.env, PYTHONUNBUFFERED: "1" },
-      },
-    );
+    const pythonCmd = resolvePythonCommand();
+    console.log(`🐍 Using Python command: ${pythonCmd}`);
+    let settled = false;
+    
+    pythonProcess = spawn(pythonCmd, ["-m", "uvicorn", "backend.ids.serve.app:app", "--host", "0.0.0.0", "--port", "8000"], {
+      cwd: path.resolve(__dirname, "../../"),
+      stdio: "inherit",
+      env: { ...process.env, PYTHONUNBUFFERED: "1" }
+    });
 
     pythonProcess.on("error", (err) => {
       console.error("❌ Failed to start Python backend:", err);
-      reject(err);
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
     });
 
     pythonProcess.on("exit", (code) => {
       console.log(`⚠️  Python backend exited with code ${code}`);
+      if (!settled) {
+        settled = true;
+        reject(new Error(`Python backend exited during startup (code ${code})`));
+      }
     });
 
     // Give Python time to start
-    setTimeout(() => resolve(), 3000);
+    setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    }, 3000);
   });
 }
 
@@ -98,13 +128,13 @@ function startPythonBackend() {
 // ============================================================================
 const authProxy = httpProxy.createProxyServer({
   target: "http://localhost:5001",
-  changeOrigin: true,
+  changeOrigin: true
 });
 
 const pythonProxy = httpProxy.createProxyServer({
   target: "http://localhost:8000",
   changeOrigin: true,
-  ws: true,
+  ws: true
 });
 
 authProxy.on("error", (err, req, res) => {
@@ -137,14 +167,13 @@ app.use("/api/detection", proxyWithPath("/api/detection", pythonProxy));
 app.use("/api/evaluation", proxyWithPath("/api/evaluation", pythonProxy));
 app.use("/api/pentest", proxyWithPath("/api/pentest", pythonProxy));
 app.use("/api/metrics", proxyWithPath("/api/metrics", pythonProxy));
+app.use("/api/stats", proxyWithPath("/api/stats", pythonProxy));
 app.use("/api/models", proxyWithPath("/api/models", pythonProxy));
 app.use("/api/system", proxyWithPath("/api/system", pythonProxy));
-app.use(
-  "/api/explainability",
-  proxyWithPath("/api/explainability", pythonProxy),
-);
+app.use("/api/explainability", proxyWithPath("/api/explainability", pythonProxy));
 app.use("/api/mock", proxyWithPath("/api/mock", pythonProxy));
 app.use("/api/alerts", proxyWithPath("/api/alerts", pythonProxy));
+app.use("/api/ids", proxyWithPath("/api/ids", pythonProxy));
 
 // WebSocket proxy
 app.use("/ws", (req, res) => pythonProxy.web(req, res));
@@ -159,8 +188,8 @@ app.get("/health", (req, res) => {
     services: {
       auth: "running (port 5001)",
       ids: "running (port 8000)",
-      pentest: "running (port 8000)",
-    },
+      pentest: "running (port 8000)"
+    }
   });
 });
 
@@ -168,7 +197,7 @@ app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
     service: "unified-backend",
-    timestamp: new Date().toISOString(),
+    timestamp: new Date().toISOString()
   });
 });
 
@@ -182,22 +211,18 @@ app.get("/", (req, res) => {
     services: {
       auth: {
         port: 5001,
-        endpoints: ["/api/auth/login", "/api/auth/signup"],
+        endpoints: ["/api/auth/login", "/api/auth/signup"]
       },
       ids: {
         port: 8000,
-        endpoints: [
-          "/api/detection/live",
-          "/api/metrics/overview",
-          "/api/alerts",
-        ],
+        endpoints: ["/api/detection/live", "/api/metrics/overview", "/api/alerts"]
       },
       pentest: {
         port: 8000,
-        endpoints: ["/api/pentest/scan", "/api/pentest/results/{scan_id}"],
-      },
+        endpoints: ["/api/pentest/scan", "/api/pentest/results/{scan_id}"]
+      }
     },
-    docs: "http://localhost:8000/docs",
+    docs: "http://localhost:8000/docs"
   });
 });
 
@@ -219,7 +244,7 @@ async function start() {
     // Start child processes
     await startAuthBackend();
     await startPythonBackend();
-
+    
     // Start Express server
     server.listen(PORT, () => {
       console.log(`\n✅ Aegis Unified Backend running on port ${PORT}`);

@@ -4,6 +4,7 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import type { Alert } from '../api/aegisClient';
 
 const WS_BASE_URL = import.meta.env.VITE_AEGIS_WS_BASE_URL || 'ws://localhost:8000';
+const IS_DEV = import.meta.env.DEV === true;
 
 interface UseWebSocketAlertsOptions {
   enabled?: boolean;
@@ -40,80 +41,102 @@ export function useWebSocketAlerts(
   const [isConnected, setIsConnected] = useState(false);
   const [lastAlert, setLastAlert] = useState<Alert | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [reconnectAttempts, setReconnectAttempts] = useState(0);
+  const [reconnectAttemptsDisplay, setReconnectAttemptsDisplay] = useState(0);
 
   const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shouldReconnectRef = useRef(true);
+  const reconnectAttemptCountRef = useRef(0);
+  const onAlertRef = useRef(onAlert);
+  const onErrorRef = useRef(onError);
+
+  useEffect(() => {
+    onAlertRef.current = onAlert;
+  }, [onAlert]);
+
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
 
   const connect = useCallback(() => {
-    if (!enabled) return;
-    if (wsRef.current?.readyState === WebSocket.OPEN) return;
+    if (!shouldReconnectRef.current) return;
+    if (
+      wsRef.current &&
+      (wsRef.current.readyState === WebSocket.OPEN ||
+        wsRef.current.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
 
     try {
       // Use /ws/detection/live for real ML model predictions
       const wsUrl = `${WS_BASE_URL}/ws/detection/live`;
-      console.log('[WebSocket] Connecting to ML detection stream:', wsUrl);
+      if (IS_DEV) console.log('[WebSocket] Connecting to ML detection stream:', wsUrl);
       
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log('[WebSocket] Connected');
+        if (IS_DEV) console.log('[WebSocket] Connected');
         setIsConnected(true);
         setError(null);
-        setReconnectAttempts(0);
+        reconnectAttemptCountRef.current = 0;
+        setReconnectAttemptsDisplay(0);
       };
 
       ws.onmessage = (event) => {
         try {
           const alert = JSON.parse(event.data) as Alert;
-          console.log('[WebSocket] Received alert:', alert);
           setLastAlert(alert);
-          onAlert?.(alert);
+          onAlertRef.current?.(alert);
         } catch (err) {
-          console.error('[WebSocket] Failed to parse alert:', err);
+          if (IS_DEV) console.error('[WebSocket] Failed to parse alert:', err);
           setError('Failed to parse alert data');
         }
       };
 
       ws.onerror = (event) => {
-        console.error('[WebSocket] Error:', event);
+        if (IS_DEV) console.error('[WebSocket] Error:', event);
         setError('WebSocket connection error');
-        onError?.(event);
+        onErrorRef.current?.(event);
       };
 
       ws.onclose = (event) => {
-        console.log('[WebSocket] Closed:', event.code, event.reason);
+        if (IS_DEV) console.log('[WebSocket] Closed:', event.code, event.reason);
         setIsConnected(false);
         wsRef.current = null;
 
-        // Attempt reconnection if enabled and within retry limits
-        if (
-          shouldReconnectRef.current &&
-          enabled &&
-          reconnectAttempts < maxReconnectAttempts
-        ) {
-          console.log(
-            `[WebSocket] Reconnecting in ${reconnectInterval}ms (attempt ${reconnectAttempts + 1}/${maxReconnectAttempts})`
-          );
-          
-          reconnectTimeoutRef.current = setTimeout(() => {
-            setReconnectAttempts((prev) => prev + 1);
-            connect();
-          }, reconnectInterval);
-        } else if (reconnectAttempts >= maxReconnectAttempts) {
+        if (!shouldReconnectRef.current) return;
+
+        const attempt = reconnectAttemptCountRef.current + 1;
+        if (attempt > maxReconnectAttempts) {
           setError(`Failed to reconnect after ${maxReconnectAttempts} attempts`);
+          return;
         }
+
+        reconnectAttemptCountRef.current = attempt;
+        setReconnectAttemptsDisplay(attempt);
+
+        const delay = Math.min(
+          reconnectInterval * 2 ** (attempt - 1),
+          reconnectInterval * 5
+        );
+        if (IS_DEV) {
+          console.log(
+            `[WebSocket] Reconnecting in ${delay}ms (attempt ${attempt}/${maxReconnectAttempts})`
+          );
+        }
+
+        reconnectTimeoutRef.current = setTimeout(connect, delay);
       };
     } catch (err) {
-      console.error('[WebSocket] Connection error:', err);
+      if (IS_DEV) console.error('[WebSocket] Connection error:', err);
       setError(err instanceof Error ? err.message : 'Failed to connect');
     }
-  }, [enabled, onAlert, onError, reconnectInterval, maxReconnectAttempts, reconnectAttempts]);
+  }, [maxReconnectAttempts, reconnectInterval]);
 
   const disconnect = useCallback(() => {
-    console.log('[WebSocket] Disconnecting');
+    if (IS_DEV) console.log('[WebSocket] Disconnecting');
     shouldReconnectRef.current = false;
     
     if (reconnectTimeoutRef.current) {
@@ -131,10 +154,12 @@ export function useWebSocketAlerts(
 
   // Connect on mount if enabled
   useEffect(() => {
-    if (enabled) {
-      shouldReconnectRef.current = true;
-      connect();
-    }
+    if (!enabled) return;
+
+    shouldReconnectRef.current = true;
+    reconnectAttemptCountRef.current = 0;
+    setReconnectAttemptsDisplay(0);
+    connect();
 
     return () => {
       disconnect();
@@ -145,7 +170,7 @@ export function useWebSocketAlerts(
     isConnected,
     lastAlert,
     error,
-    reconnectAttempts,
+    reconnectAttempts: reconnectAttemptsDisplay,
     disconnect,
     connect,
   };

@@ -21,13 +21,12 @@ import {
   ChevronDown,
   Zap
 } from "lucide-react";
-import RecentAlertCard from "../components/alerts/RecentAlertCard";
-import { RecentAlertsList } from "../components/alerts/RecentAlertsList.tsx";
 import ThreatsDetectedCard from "../components/charts/ThreatsDetectedCard";
 import { StatCard, StatusPill, SeverityBadge, PageHeader } from "../components/common";
 import { useMockAwareMetrics } from "../components/dashboard/MockAwareMetrics.tsx";
 import { checkHealth, fetchLiveDetections, getPentestHistory, runPentest } from "../api/aegisClient";
 import { useAlertTimeSeries } from "../state/AlertTimeSeriesContext";
+import { formatDetectionRate } from "../utils/metricsFormat.ts";
 
 // Type for threat data points with timestamps
 // Each point has: { timestamp: number, count: number }
@@ -36,7 +35,6 @@ function DashboardPage() {
   console.log("DashboardPage mounted"); // Debug log
   const [metrics, setMetrics] = useState(null);
   const [expandedScanId, setExpandedScanId] = useState(null);
-  const [recentAlerts, setRecentAlerts] = useState([]);
   const [chartData, setChartData] = useState([]);
   const [healthStatus, setHealthStatus] = useState(null);
   const [pentestScans, setPentestScans] = useState([]);
@@ -76,31 +74,27 @@ function DashboardPage() {
     inputsSummary: "50 active alerts · 3 exposed services · 2 high-severity findings",
   });
 
-  // Calculate top attacks from REAL model detections
+  // Calculate top attacks from metrics attack_counts
   const topAttacks = useMemo(() => {
-    if (!recentAlerts || recentAlerts.length === 0) {
+    const attackCounts = displayMetrics?.attack_counts;
+    if (!attackCounts || typeof attackCounts !== "object") {
       return [];
     }
 
-    // Count attack types from real detections
-    const attackCounts = {};
-    recentAlerts.forEach(alert => {
-      const attackType = alert.attack_type || alert.model_type || 'Unknown';
-      attackCounts[attackType] = (attackCounts[attackType] || 0) + 1;
-    });
+    const entries = Object.entries(attackCounts).filter(([, count]) => Number(count) > 0);
+    const total = entries.reduce((sum, [, count]) => sum + Number(count), 0);
 
-    const total = Object.values(attackCounts).reduce((a, b) => a + b, 0);
     if (total === 0) return [];
 
-    return Object.entries(attackCounts)
+    return entries
       .map(([name, count]) => ({
         name: name.replace(/_/g, ' '),
-        percentage: Math.round((count / total) * 100),
-        count: count
+        percentage: Math.round((Number(count) / total) * 100),
+        count: Number(count)
       }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 3);
-  }, [recentAlerts]);
+  }, [displayMetrics]);
 
   const loadDashboardData = useCallback(async () => {
     try {
@@ -126,9 +120,6 @@ function DashboardPage() {
         correlation_context: det.correlation_context,
       }));
 
-      // Set recent alerts (latest 4 for display)
-      setRecentAlerts(transformedAlerts.slice(0, 4));
-
       // Calculate metrics from real detections
       const totalDetections = transformedAlerts.length;
       const attacks = transformedAlerts.filter(d => d.label === 'ATTACK').length;
@@ -151,7 +142,7 @@ function DashboardPage() {
         total_alerts: totalDetections,
         attacks_detected: attacks,
         benign_classified: benign,
-        detection_rate: totalDetections > 0 ? (attacks / totalDetections) * 100 : 0,
+        detection_rate: totalDetections > 0 ? attacks / totalDetections : 0,
         severity_counts: severityCounts,
         attack_counts: attackTypeCounts,
       });
@@ -359,7 +350,7 @@ function DashboardPage() {
         />
         <StatCard
           label={`Detection Rate${isMockMode ? ' (mock)' : ''}`}
-          value={displayMetrics?.detection_rate ? `${(displayMetrics.detection_rate * 100).toFixed(1)}%` : undefined}
+          value={displayMetrics?.detection_rate != null ? formatDetectionRate(displayMetrics.detection_rate) : undefined}
           loading={metricsLoading}
           delta="+5.7%"
           trend="up"
@@ -604,7 +595,10 @@ function DashboardPage() {
                           <td>{scan.target}</td>
                           <td style={{ textTransform: 'capitalize' }}>{scan.type}</td>
                           <td>
-                            <StatusPill status={scan.status} />
+                            <div className={`ids-scan-status ids-scan-status--${scan.status}`}>
+                              <div className={`ids-scan-status-dot ids-scan-status-dot--${scan.status}`} />
+                              <span>{scan.status.charAt(0).toUpperCase() + scan.status.slice(1)}</span>
+                            </div>
                           </td>
                           <td>
                             {/* Risk Summary Calculation */}
@@ -724,40 +718,6 @@ function DashboardPage() {
               </div>
             </div>
             <button className="aegis-advisory-btn">View in Advisor</button>
-          </div>
-
-          <div className="aegis-card">
-            <div className="aegis-card-header">
-              <h2>Recent Alerts</h2>
-              <button className="aegis-inline-link" type="button">
-                View all
-              </button>
-            </div>
-            <div className="aegis-alerts-list">
-              <RecentAlertsList 
-                alerts={recentAlerts}
-                loading={loading}
-                maxItems={4}
-                emptyMessage="No recent alerts"
-              />
-              {loading ? (
-                <p style={{ padding: '1rem', textAlign: 'center', color: '#888' }}>Loading alerts...</p>
-              ) : recentAlerts.length > 0 ? (
-                recentAlerts.map((alert) => (
-                  <RecentAlertCard
-                    key={alert.id}
-                    id={alert.id}
-                    title={alert.attack_type || 'Unknown Attack'}
-                    severity={alert.severity}
-                    time={`Detected ${new Date(alert.timestamp).toLocaleString()}`}
-                    source={alert.source_ip || alert.src_ip || 'Unknown'}
-                    correlation={alert.correlation_context}
-                  />
-                ))
-              ) : (
-                <p style={{ padding: '1rem', textAlign: 'center', color: '#888' }}>No recent alerts</p>
-              )}
-            </div>
           </div>
         </div>
       </section>

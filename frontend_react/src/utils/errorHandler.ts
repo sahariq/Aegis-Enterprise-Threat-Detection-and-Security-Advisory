@@ -3,6 +3,8 @@
  * Categorizes errors and provides appropriate user messages
  */
 
+const IS_DEV = import.meta.env.DEV === true;
+
 export enum ErrorType {
   NETWORK = 'network',
   PARSING = 'parsing',
@@ -84,11 +86,13 @@ class ErrorHandler {
     };
 
     // Log to console for development
-    console.error(`[${type.toUpperCase()}] ${error.message}`, {
-      error,
-      context,
-      stack: error.stack,
-    });
+    if (IS_DEV) {
+      console.error(`[${type.toUpperCase()}] ${error.message}`, {
+        error,
+        context,
+        stack: error.stack,
+      });
+    }
 
     // Send to monitoring service
     this.logToMonitoring(errorInfo);
@@ -100,7 +104,7 @@ class ErrorHandler {
     try {
       this.monitoringService?.(errorInfo);
     } catch (monitoringError) {
-      console.error('Failed to log error to monitoring service:', monitoringError);
+      if (IS_DEV) console.error('Failed to log error to monitoring service:', monitoringError);
     }
   }
 
@@ -114,11 +118,13 @@ export const errorHandler = new ErrorHandler();
 // Default monitoring service (can be replaced with real service)
 errorHandler.setMonitoringService((errorInfo) => {
   // Replace with your actual monitoring service (Sentry, LogRocket, etc.)
-  console.log('📊 Monitoring:', {
-    timestamp: new Date().toISOString(),
-    type: errorInfo.type,
-    message: errorInfo.message,
-    userMessage: errorInfo.userMessage,
-    context: errorInfo.context,
-  });
+  if (IS_DEV) {
+    console.log('📊 Monitoring:', {
+      timestamp: new Date().toISOString(),
+      type: errorInfo.type,
+      message: errorInfo.message,
+      userMessage: errorInfo.userMessage,
+      context: errorInfo.context,
+    });
+  }
 });

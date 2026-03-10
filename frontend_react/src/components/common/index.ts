@@ -16,5 +16,4 @@ export { ActionButton } from './ActionButton';
 export { DataStateRenderer } from './DataStateRenderer';
 
 // Mock-aware components
-export { RecentAlertsList } from '../alerts/RecentAlertsList';
 export { MockAwareMetrics, useMockAwareMetrics } from '../dashboard/MockAwareMetrics';

@@ -3,12 +3,14 @@ Threat Incident Generator
 Generates realistic threat incidents for testing and demo purposes.
 """
 
-import random
+from secrets import SystemRandom
 import uuid
 from datetime import datetime, timedelta
 from typing import List
 
 from .models import ThreatIncident, SeverityLevel, AttackType
+
+secure_random = SystemRandom()
 
 
 class ThreatGenerator:
@@ -111,30 +113,30 @@ class ThreatGenerator:
     
     def _get_random_internal_ip(self) -> str:
         """Generate random internal IP"""
-        return f"192.168.1.{random.randint(1, 254)}"
+        return f"192.168.1.{secure_random.randint(1, 254)}"
     
     def _get_random_external_ip(self) -> str:
         """Get random external IP"""
-        return random.choice(self.EXTERNAL_IPS)
+        return secure_random.choice(self.EXTERNAL_IPS)
     
     def _get_severity(self, attack_type: AttackType) -> SeverityLevel:
         """Get severity level based on attack type"""
         weights = self.SEVERITY_WEIGHTS.get(attack_type, {SeverityLevel.MEDIUM: 1.0})
         severities = list(weights.keys())
         probabilities = list(weights.values())
-        return random.choices(severities, weights=probabilities, k=1)[0]
+        return secure_random.choices(severities, weights=probabilities, k=1)[0]
     
     def generate_incident(self) -> ThreatIncident:
         """Generate a realistic threat incident"""
         self.incident_counter += 1
         
-        attack_type = random.choice(list(AttackType))
+        attack_type = secure_random.choice(list(AttackType))
         severity = self._get_severity(attack_type)
         
         # Determine if this is attributed to a known actor
         threat_actor = None
         if severity in [SeverityLevel.CRITICAL, SeverityLevel.HIGH]:
-            threat_actor = random.choice(self.THREAT_ACTORS)
+            threat_actor = secure_random.choice(self.THREAT_ACTORS)
         
         # Generate confidence based on severity
         confidence_base = {
@@ -144,12 +146,12 @@ class ThreatGenerator:
             SeverityLevel.LOW: 0.65,
             SeverityLevel.INFO: 0.55,
         }
-        confidence = confidence_base[severity] + random.uniform(-0.05, 0.05)
+        confidence = confidence_base[severity] + secure_random.uniform(-0.05, 0.05)
         confidence = max(0.0, min(1.0, confidence))
         
         # Random timestamp within last 24 hours
-        hours_ago = random.randint(0, 24)
-        minutes_ago = random.randint(0, 59)
+        hours_ago = secure_random.randint(0, 24)
+        minutes_ago = secure_random.randint(0, 59)
         timestamp = datetime.utcnow() - timedelta(hours=hours_ago, minutes=minutes_ago)
         
         incident = ThreatIncident(
@@ -159,11 +161,11 @@ class ThreatGenerator:
             attack_type=attack_type,
             source_ip=self._get_random_external_ip(),
             destination_ip=self._get_random_internal_ip(),
-            source_port=random.randint(1024, 65535),
-            destination_port=random.choice([22, 80, 443, 3306, 5432, 8080]),
-            target_service=random.choice(self.SERVICES),
-            description=random.choice(self.ATTACK_DESCRIPTIONS[attack_type]),
-            mitre_techniques=random.sample(
+            source_port=secure_random.randint(1024, 65535),
+            destination_port=secure_random.choice([22, 80, 443, 3306, 5432, 8080]),
+            target_service=secure_random.choice(self.SERVICES),
+            description=secure_random.choice(self.ATTACK_DESCRIPTIONS[attack_type]),
+            mitre_techniques=secure_random.sample(
                 self.MITRE_TECHNIQUES.get(attack_type, ["T1087"]),
                 k=min(2, len(self.MITRE_TECHNIQUES.get(attack_type, ["T1087"])))
             ),
@@ -171,10 +173,10 @@ class ThreatGenerator:
             confidence=confidence,
             status="open",
             metadata={
-                "detection_method": random.choice(["ML Model", "Signature", "Heuristic", "Behavioral"]),
-                "model_name": random.choice(["XGBoost", "CNN-LSTM", "Ensemble"]),
-                "packets_analyzed": random.randint(100, 10000),
-                "bytes_transferred": random.randint(1000, 1000000),
+                "detection_method": secure_random.choice(["ML Model", "Signature", "Heuristic", "Behavioral"]),
+                "model_name": secure_random.choice(["XGBoost", "CNN-LSTM", "Ensemble"]),
+                "packets_analyzed": secure_random.randint(100, 10000),
+                "bytes_transferred": secure_random.randint(1000, 1000000),
             }
         )
         

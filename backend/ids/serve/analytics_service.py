@@ -7,6 +7,9 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
 from collections import defaultdict
 import statistics
+import logging
+
+logger = logging.getLogger(__name__)
 
 class AnalyticsService:
     """Service for computing analytics from alerts"""
@@ -43,8 +46,8 @@ class AnalyticsService:
                 alert_time = datetime.fromisoformat(alert.get('timestamp', '').replace('Z', '+00:00'))
                 if from_time <= alert_time <= to_time:
                     filtered.append(alert)
-            except:
-                pass
+            except (ValueError, TypeError, AttributeError):
+                logger.debug("Skipping alert with invalid timestamp in _filter_by_time")
         return filtered
     
     def _compute_summary(self, alerts: List[Dict]) -> Dict[str, Any]:
@@ -107,8 +110,8 @@ class AnalyticsService:
                     severity = 'info'
                 
                 buckets[bucket_time][severity] += 1
-            except:
-                pass
+            except (ValueError, TypeError, AttributeError):
+                logger.debug("Skipping alert with invalid timestamp in _compute_timeline")
         
         # Convert to list
         timeline = []
