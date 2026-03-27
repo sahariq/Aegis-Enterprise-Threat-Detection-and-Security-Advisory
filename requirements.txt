@@ -1,11 +1,8 @@
 # ==============================================================================
-# Aegis IDS - Python Dependencies (UPDATED WITH CHATBOT)
+# Aegis IDS - Python Dependencies
 # ==============================================================================
 # 
 # Install all dependencies:
-#   pip install -r requirements.txt
-#
-# For development:
 #   pip install -r requirements.txt
 # ==============================================================================
 
@@ -13,43 +10,51 @@
 # ------------------------------------------------------------------------------
 fastapi>=0.118.0
 uvicorn[standard]>=0.30.0
-python-multipart>=0.0.6           # For chatbot file uploads
-
+python-multipart>=0.0.6
 
 # Data Processing & Analysis
 # ------------------------------------------------------------------------------
 pandas>=2.0.0
 numpy>=1.24.0
 
-
-# Machine Learning
+# Machine Learning (PINNED for model compatibility)
 # ------------------------------------------------------------------------------
-scikit-learn>=1.3.0
+scikit-learn==1.4.2
+joblib==1.4.2
 xgboost>=2.0.0
 shap>=0.45.0
 imbalanced-learn>=0.11.0  # SMOTE for class imbalance
 pyarrow>=14.0.0           # Parquet file support
-lime>=0.2.0.1             # ADDED: For explainable AI (LIME) in chatbot
-
+lime>=0.2.0.1             # For explainable AI (LIME)
 
 # Visualization
 # ------------------------------------------------------------------------------
 plotly>=5.18.0
 
-
 # HTTP & API
 # ------------------------------------------------------------------------------
 requests>=2.31.0
 websockets>=12.0
-httpx>=0.25.0             # ADDED: For async API calls in chatbot
-
+httpx>=0.25.0
 
 # Utilities
 # ------------------------------------------------------------------------------
 python-dotenv>=1.0.0
 pyyaml>=6.0
 defusedxml>=0.7.1
-joblib>=1.3.0
-pydantic>=2.5.0           # ADDED: For data validation in chatbot
-python-jose[cryptography]>=3.3.0  # ADDED: For JWT authentication in chatbot
-mitreattack-python>=1.0.0 # ADDED: For MITRE ATT&CK integration (thesis requirement)
+pydantic>=2.5.0
+python-jose[cryptography]>=3.3.0
+mitreattack-python>=1.0.0
+
+# Docker SDK for Python (used by pentest scanner to interact with host daemon via socket)
+docker>=6.0.0
+
+# AI & Chatbot (Phase 5) - TEMPORARILY DISABLED
+# Uncomment when chatbot module is re-enabled
+# ------------------------------------------------------------------------------
+# langchain>=0.1.0
+# langchain-openai>=0.0.8
+# langchain-community>=0.0.20
+# chromadb>=0.4.22
+# pypdf>=4.0.0
+# tiktoken>=0.5.2

@@ -132,30 +132,44 @@ class DetectionService:
                     print("❌ Cannot load Kitsune model - KitsuneStackedModel class not found")
                 else:
                     # Load new stacked model (class is in __main__ for pickle compatibility)
-                    stacked_model = joblib.load(kitsune_stacked_path)
-                    self.models['kitsune'] = {
-                        'model': stacked_model,  # KitsuneStackedModel object
-                        'label_encoder': stacked_model.label_encoder,
-                        'classes': stacked_model.label_encoder.classes_.tolist(),
-                        'type': 'stacked_binary_multiclass'
-                    }
-                    print(f"\u2705 Loaded Kitsune STACKED model: Stage1=Binary, Stage2={len(self.models['kitsune']['classes'])} attack types")
-                    self.system_logger.info(f"Loaded Kitsune stacked model (Binary+Attack) with classes {self.models['kitsune']['classes']}")
-                    models_loaded.append('Kitsune-Stacked')
-                    self.detection_indices['kitsune'] = 0
+                    try:
+                        stacked_model = joblib.load(kitsune_stacked_path)
+                        self.models['kitsune'] = {
+                            'model': stacked_model,  # KitsuneStackedModel object
+                            'label_encoder': stacked_model.label_encoder,
+                            'classes': stacked_model.label_encoder.classes_.tolist(),
+                            'type': 'stacked_binary_multiclass'
+                        }
+                        print(f"\u2705 Loaded Kitsune STACKED model: Stage1=Binary, Stage2={len(self.models['kitsune']['classes'])} attack types")
+                        self.system_logger.info(f"Loaded Kitsune stacked model (Binary+Attack) with classes {self.models['kitsune']['classes']}")
+                        models_loaded.append('Kitsune-Stacked')
+                        self.detection_indices['kitsune'] = 0
+                    except ModuleNotFoundError as e:
+                        # Often caused by missing compiled modules (e.g. sklearn._loss) referenced by the pickle
+                        self.system_logger.error(f"Missing module while unpickling Kitsune model: {e}", exc_info=True)
+                        self.error_logger.error(f"Kitsune model import error: {e}")
+                        print(f"❌ Kitsune model import error: {e}")
+                    except Exception as e:
+                        # Catch and log other unpickle/load errors but continue startup
+                        self.error_logger.error(f"Failed to load Kitsune stacked model: {e}", exc_info=True)
+                        print(f"❌ Failed to load Kitsune stacked model: {e}")
             elif kitsune_legacy_path.exists():
                 # Fallback to legacy single-model
-                kitsune_dict = joblib.load(kitsune_legacy_path)
-                self.models['kitsune'] = {
-                    'model': kitsune_dict['model'],
-                    'label_encoder': kitsune_dict['label_encoder'],
-                    'classes': kitsune_dict['label_encoder'].classes_.tolist(),
-                    'type': 'xgboost_multiclass'
-                }
-                print(f"\u2705 Loaded Kitsune legacy model: {len(self.models['kitsune']['classes'])} classes")
-                self.system_logger.info(f"Loaded Kitsune legacy model with classes {self.models['kitsune']['classes']}")
-                models_loaded.append('Kitsune')
-                self.detection_indices['kitsune'] = 0
+                try:
+                    kitsune_dict = joblib.load(kitsune_legacy_path)
+                    self.models['kitsune'] = {
+                        'model': kitsune_dict['model'],
+                        'label_encoder': kitsune_dict['label_encoder'],
+                        'classes': kitsune_dict['label_encoder'].classes_.tolist(),
+                        'type': 'xgboost_multiclass'
+                    }
+                    print(f"\u2705 Loaded Kitsune legacy model: {len(self.models['kitsune']['classes'])} classes")
+                    self.system_logger.info(f"Loaded Kitsune legacy model with classes {self.models['kitsune']['classes']}")
+                    models_loaded.append('Kitsune')
+                    self.detection_indices['kitsune'] = 0
+                except Exception as e:
+                    self.error_logger.error(f"Failed to load Kitsune legacy model: {e}", exc_info=True)
+                    print(f"❌ Failed to load Kitsune legacy model: {e}")
             else:
                 self.system_logger.warning(f"Kitsune model not found at {kitsune_stacked_path} or {kitsune_legacy_path}")
             
@@ -480,6 +494,28 @@ class DetectionService:
                     is_benign_pred = pred_label.lower() == 'benign'
                 else:
                     is_benign_pred = 'benign' in str(pred_label).lower()
+
+                # Determine if the true label is benign so we can update confusion matrix
+                if attack_type == 'doh':
+                    is_benign_true = str(true_label) in ('NonDoH', 'Benign-DoH')
+                elif attack_type == 'kitsune':
+                    is_benign_true = str(true_label).lower() == 'benign'
+                else:
+                    is_benign_true = 'benign' in str(true_label).lower()
+
+                # Update confusion matrix counters so metrics reflect generated predictions
+                try:
+                    if not is_benign_pred and not is_benign_true:
+                        self.confusion_matrix['tp'] += 1
+                    elif not is_benign_pred and is_benign_true:
+                        self.confusion_matrix['fp'] += 1
+                    elif is_benign_pred and is_benign_true:
+                        self.confusion_matrix['tn'] += 1
+                    elif is_benign_pred and not is_benign_true:
+                        self.confusion_matrix['fn'] += 1
+                except Exception:
+                    # Protect against any unexpected state changes to the confusion matrix
+                    pass
                 
                 # Determine severity
                 if not is_benign_pred:

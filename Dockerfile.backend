@@ -31,12 +31,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
 COPY backend/ ./backend/
-COPY aegis_alert_adapter.py .
-COPY aegis_alert_bridge.py .
-COPY aegis_alert_stream.py .
 COPY alert_stream.py .
-COPY alert_stream_config.py .
-COPY chatbot_integration_example.py .
+COPY _loss.py .
 
 # Copy ML artifacts and datasets
 COPY artifacts/ ./artifacts/

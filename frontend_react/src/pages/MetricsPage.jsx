@@ -17,7 +17,8 @@ function MetricsPage() {
 
   // Get system status for mock mode detection
   const { systemStatus } = useSystemStatus();
-  const isMockMode = systemStatus.mockStream === 'ON';
+  // `useSystemStatus` exposes `isMockMode` (boolean). Support both shapes for compatibility.
+  const isMockMode = (systemStatus && (systemStatus.isMockMode ?? systemStatus.mockStream === 'ON')) || false;
 
   useEffect(() => {
     // Remove the undefined setShowMockButton calls
@@ -29,7 +30,7 @@ function MetricsPage() {
       setError(null);
 
       // CHECK: If mock is ON, use mock data instead of API
-      if (systemStatus.mockStream === 'ON') {
+      if (isMockMode) {
         console.log('[Metrics] Using mock data (Mock: ON)');
         const mockMetrics = generateMetricsOverview();
         setMetrics(mockMetrics);
@@ -47,7 +48,7 @@ function MetricsPage() {
         setHealthStatus(healthData);
       } catch (apiErr) {
         // If API fails but mock is ON, still use mock data
-        if (systemStatus.mockStream === 'ON') {
+        if (isMockMode) {
           console.log('[Metrics] API failed, using mock fallback');
           const mockMetrics = generateMetricsOverview();
           setMetrics(mockMetrics);
@@ -62,7 +63,7 @@ function MetricsPage() {
     } finally {
       setLoading(false);
     }
-  }, [systemStatus.mockStream]);
+  }, [isMockMode]);
 
   useEffect(() => {
     loadMetrics();

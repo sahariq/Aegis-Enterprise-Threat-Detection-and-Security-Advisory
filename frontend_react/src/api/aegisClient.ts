@@ -832,3 +832,72 @@ export async function getPentestReport(scanId: string): Promise<{ url: string }>
   // For now, return a mock URL since the backend doesn't have report generation yet
   return { url: `/api/pentest/results/${scanId}` };
 }
+
+// ---------- Chatbot API (Phase 5) ----------
+
+export interface ChatSession {
+  id: string;
+  user_context: Record<string, any>;
+  created_at: string;
+  messages: ChatMessage[];
+}
+
+export interface ChatMessage {
+  id?: string;
+  session_id: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  timestamp?: string;
+  metadata?: Record<string, any>;
+}
+
+export interface AdvisoryResponse {
+  answer: string;
+  confidence: number;
+  threat_level?: string;
+  references: string[];
+  recommended_actions: string[];
+}
+
+/**
+ * Start a new chatbot session
+ */
+export async function createChatSession(context?: Record<string, any>): Promise<ChatSession> {
+  const response = await fetch(buildUrl("/api/chatbot/sessions"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ context }),
+  });
+  if (!response.ok) throw new Error("Failed to create chat session");
+  return response.json();
+}
+
+/**
+ * Send a message to the chatbot
+ */
+export async function sendChatMessage(
+  sessionId: string,
+  query: string,
+  context?: Record<string, any>
+): Promise<AdvisoryResponse> {
+  const response = await fetch(buildUrl("/api/chatbot/query"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      session_id: sessionId,
+      query: query,
+      context: context || {},
+    }),
+  });
+  if (!response.ok) throw new Error("Failed to send message");
+  return response.json();
+}
+
+/**
+ * Get chat session history
+ */
+export async function getChatSession(sessionId: string): Promise<ChatSession> {
+  const response = await fetch(buildUrl(`/api/chatbot/sessions/${sessionId}`));
+  if (!response.ok) throw new Error("Failed to fetch chat session");
+  return response.json();
+}

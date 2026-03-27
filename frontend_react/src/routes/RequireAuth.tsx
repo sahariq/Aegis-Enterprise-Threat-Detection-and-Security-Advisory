@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 const RequireAuth: React.FC = () => {
-  const { user, loading } = useAuth();
+  const { user, isLoading: loading } = useAuth();
   const location = useLocation();
 
   if (loading) {

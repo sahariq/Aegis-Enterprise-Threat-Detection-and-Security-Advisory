@@ -4,7 +4,7 @@
  * Handles polling, caching, and store updates
  */
 
-import { useAlertStore, type Alert, type AlertStats } from '../store/alertStore';
+import { useAlertStore, alertStore, type Alert, type AlertStats } from '../store/alertStore';
 
 const IS_DEV = import.meta.env.DEV === true;
 
@@ -117,7 +117,7 @@ class IDSDataService {
 
     try {
       this.fetchInProgress = true;
-      const store = useAlertStore();
+      const store = alertStore;
       store.setLoading(true);
       if (IS_DEV) console.log('[IDSDataService] Poll cycle started');
 
@@ -161,14 +161,14 @@ class IDSDataService {
       if ((error as { name?: string })?.name === 'AbortError') {
         return;
       }
-      const store = useAlertStore();
+      const store = alertStore;
       const errorMsg = error instanceof Error ? error.message : 'Unknown error';
       store.setError(errorMsg);
       if (IS_DEV) console.error('[IDSDataService] Poll error:', errorMsg);
     } finally {
       this.fetchInProgress = false;
       this.abortController = null;
-      const store = useAlertStore();
+      const store = alertStore;
       store.setLoading(false);
       this.scheduleNextPoll();
     }
@@ -273,7 +273,7 @@ class IDSDataService {
    * Get current state
    */
   getState() {
-    return useAlertStore();
+    return alertStore;
   }
 
   /**

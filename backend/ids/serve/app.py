@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import json
 import os
 import subprocess
@@ -35,10 +35,13 @@ secure_random = SystemRandom()
 from pentest.api import router as pentest_router
 
 # Import mock mode router
-from ids.serve.mock_mode_router import router as mock_mode_router
+from backend.ids.serve.mock_mode_router import router as mock_mode_router
 
 # Import mock mode controller
 from ids.mock_mode_controller import MockModeController
+
+# Import chatbot router (Phase 5) - TEMPORARILY DISABLED
+# from backend.chatbot.api import router as chatbot_router
 
 # ---------------------------------------------------------------------
 # App setup
@@ -50,17 +53,26 @@ app.include_router(pentest_router)
 app.include_router(mock_mode_router)
 
 # Import and include Mock Auth router
-from ids.serve.mock_auth import router as auth_router
+from backend.ids.serve.mock_auth import router as auth_router
 app.include_router(auth_router)
 
-# Allow both Streamlit (8501) and Vite/React (5173, 5174) by default
-origins = os.getenv(
-    "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:5174,http://localhost:8501"
-).split(",")
+# Include chatbot router - TEMPORARILY DISABLED
+# app.include_router(chatbot_router)
+
+# Allow both Streamlit (8501) and Vite/React (5173, 5174, 80) by default
+default_origins = [
+    "http://localhost",
+    "http://localhost:80",
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://localhost:8501"
+]
+env_origins = os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+origins = list(set(default_origins + [o.strip() for o in env_origins if o.strip()]))
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in origins],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -113,16 +125,23 @@ async def log_requests(request: Request, call_next):
 @app.on_event("startup")
 async def load_mock_and_models():
     system_logger.info("[Startup] Loading detection models...")
-    models.load_models()
+    try:
+        models.load_models()
+    except Exception as e:
+        system_logger.error(f"[Startup] FAILED to load detection models: {e}")
+        system_logger.warning("[Startup] Continuing in MOCK MODE for detection services.")
     
     # Load detection service models
     system_logger.info("[Startup] Loading detection service...")
-    detection_service.load_models()
-    detection_service.load_datasets()
-    
-    # Pre-fill prediction cache for instant responses
-    system_logger.info("[Startup] Pre-filling prediction cache for fast responses...")
-    detection_service._ensure_cache_filled()
+    try:
+        detection_service.load_models()
+        detection_service.load_datasets()
+        
+        # Pre-fill prediction cache for instant responses
+        system_logger.info("[Startup] Pre-filling prediction cache for fast responses...")
+        detection_service._ensure_cache_filled()
+    except Exception as e:
+        system_logger.error(f"[Startup] FAILED to initialize detection service: {e}")
     
     # Initialize mock mode controller
     mock_controller = MockModeController(model_registry=models)

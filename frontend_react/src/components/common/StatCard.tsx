@@ -27,7 +27,7 @@ export function StatCard({
   loading = false
 }: StatCardProps) {
   const { systemStatus } = useSystemStatus();
-  const isMockMode = systemStatus.mockStream === 'ON';
+  const isMockMode = systemStatus.isMockMode === true;
   
   // Generate mock data if not provided
   const generatedMockValue = useMemo(() => {

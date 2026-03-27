@@ -42,10 +42,12 @@ services:
       dockerfile: Dockerfile
     container_name: aegis-auth
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
       NODE_ENV: production
-      PORT: 5000
-      MONGODB_URI: mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-aegis_secure_password}@mongodb:27017/${MONGO_DB:-aegis_auth}?authSource=admin
+      PORT: ${PORT:-5000}
+      MONGODB_URI: ${MONGO_URI:-mongodb://${MONGO_ROOT_USER:-admin}:${MONGO_ROOT_PASSWORD:-aegis_secure_password}@mongodb:27017/${MONGO_DB:-aegis_auth}?authSource=admin}
       JWT_SECRET: ${JWT_SECRET:-your_jwt_secret_key_change_in_production}
       JWT_EXPIRE: ${JWT_EXPIRE:-7d}
     ports:
@@ -78,12 +80,16 @@ services:
     ports:
       - "8000:8000"
     volumes:
+      # Use relative mounts so docker-compose works cross-platform
+      - ./backend:/app/backend
       # Mount logs directory for persistence
       - ./backend/ids/logs:/app/backend/ids/logs
       # Mount artifacts for ML models (read-only)
       - ./artifacts:/app/artifacts:ro
       # Mount datasets (read-only)
       - ./datasets:/app/datasets:ro
+      # Mount docker socket to allow backend to run docker CLI
+      - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - aegis-network
     healthcheck:
@@ -115,6 +121,23 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+
+  # =========================================================================
+  # Pentest Scanner Image Builder (makes aegis-nmap-scanner image available)
+  # This service is a lightweight helper that builds the scanner image so the
+  # backend doesn't need to run `docker build` at runtime. It runs `sleep`
+  # to keep a container alive (image remains available).
+  # =========================================================================
+  pentest_scanner:
+    build:
+      context: ./backend/pentest
+      dockerfile: Dockerfile
+    image: aegis-nmap-scanner
+    container_name: aegis-nmap-scanner-builder
+    restart: "no"
+    networks:
+      - aegis-network
+    command: ["sleep", "infinity"]
 
 # ==============================================================================
 # Networks
