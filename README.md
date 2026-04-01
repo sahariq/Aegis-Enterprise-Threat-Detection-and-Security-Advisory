@@ -1,697 +1,402 @@
-<div align="center">
+# Aegis — Enterprise Threat Detection and Security Advisory
 
-# 🛡️ Aegis IDS
+Aegis is a full-stack network security platform built for real-time intrusion detection, vulnerability assessment, and AI-powered security advisory. It combines trained machine learning models with an interactive dashboard, a conversational security assistant, and an integrated penetration testing module.
 
-### Enterprise Threat Detection & Security Advisory System
-
-_Real-time ML-powered intrusion detection with modern web dashboards_
-
-[![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-Backend-green.svg)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-Frontend-61dafb.svg)](https://reactjs.org)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-</div>
+This project was developed as a final-year thesis at the National University of Computer and Emerging Sciences (NUCES), Islamabad.
 
 ---
 
-## ✨ Features
+## Table of Contents
 
-<table>
-<tr>
-<td width="50%">
-
-### 🎯 **Core Capabilities**
-
-- **Real-time Threat Detection** with ML classification
-- **Multi-Attack Support**: DDoS, Port Scan, Brute Force, SQL Injection
-- **XGBoost Models** with 79% F1-score accuracy
-- **SHAP Explainability** for model transparency
-- **WebSocket Streaming** for sub-second alerts
-
-</td>
-<td width="50%">
-
-### 🖥️ **Dual Dashboard System**
-
-- **React Dashboard** - Modern, responsive UI
-- **Streamlit Dashboard** - ML monitoring & analytics
-- **5 Interactive Views**: Overview, Live Alerts, Analytics, Explainability, Threat Intel
-- **Auto-refresh** toggle for SOC operations
-
-</td>
-</tr>
-</table>
+- [Overview](#overview)
+- [Architecture](#architecture)
+- [Modules](#modules)
+- [Getting Started](#getting-started)
+- [Environment Configuration](#environment-configuration)
+- [Running with Docker](#running-with-docker)
+- [Running Locally (Development)](#running-locally-development)
+- [Project Structure](#project-structure)
+- [ML Models](#ml-models)
+- [API Reference](#api-reference)
+- [Contributing](#contributing)
 
 ---
 
-## 🚀 Quick Start
+## Overview
 
-### 📋 Prerequisites
+Aegis operates across three primary modules:
 
-<table>
-<tr>
-<td><strong>🐍 Python</strong></td>
-<td>3.9+ (tested on 3.10, 3.11, 3.12, 3.13)</td>
-</tr>
-<tr>
-<td><strong>🌐 Node.js</strong></td>
-<td>16+ (for React dashboard)</td>
-</tr>
-<tr>
-<td><strong>💻 OS</strong></td>
-<td>Windows, Linux, macOS, WSL</td>
-</tr>
-</table>
+**Module 1 — IDS (Intrusion Detection System)**
+Real-time network traffic classification using three trained ML models: XGBoost for SYN flood detection, a Stacked Random Forest for DNS-over-HTTPS tunnel detection, and a two-stage Kitsune model for ARP MitM, OS fingerprint scanning, and SSL renegotiation attacks. Alerts stream via WebSocket with SHAP-based explainability.
 
-### ⚡ One-Click Setup
+**Module 2 — Pentest Scanner**
+On-demand vulnerability scanning using Nmap inside a Docker container. Discovered services are matched against the CISA Known Exploited Vulnerabilities (KEV) catalog and NVD data. A correlation engine cross-references scan results with live IDS alerts to escalate severity when an attack targets a known-vulnerable port.
+
+**Module 3 — Security Advisory Chatbot**
+A conversational assistant backed by Gemini AI (or Ollama for local inference). Accepts IDS alert logs, pentest results, and general security questions. Provides intent-aware responses: remediation steps, MITRE ATT&CK mappings, impact analysis, and next-step guidance.
+
+---
+
+## Architecture
+
+```
+Browser (React + Vite)
+        |
+    Nginx :80
+        |
+   FastAPI :8000  <--  MongoDB (auth)
+        |
+   +---------+-----------+
+   |         |           |
+  IDS     Pentest    Chatbot
+ Engine   Scanner    (Gemini)
+   |         |
+ ML Models  Nmap
+ (joblib)  (Docker)
+```
+
+All services run as Docker containers orchestrated by `docker-compose.yml`. The frontend is served by Nginx which proxies `/api/` to the FastAPI backend and `/auth/` to the Node.js auth service.
+
+---
+
+## Modules
+
+### IDS Engine
+
+- Three trained models: Syn (XGBoost), DoH (Stacked RF), Kitsune (Binary + Multiclass)
+- WebSocket stream at `/ws/detection/live`
+- SHAP explainability via `/api/explainability/{detection_id}`
+- Correlation engine escalates alerts when target host has known vulnerabilities
+- Firewall integration (dry-run by default, enforce mode available)
+
+### Pentest Scanner
+
+- Nmap runs inside an isolated Docker container (`aegis-nmap-scanner`)
+- Scan modes: quick (top 100 ports), full (all ports + service detection), stealth (low-profile SYN)
+- Vulnerability matching against local CVE database (CISA KEV + NVD)
+- Phase 4: Dynamic firewall policy generation for vulnerable ports
+- Phase 5: LLM-powered CVE explanation via `/api/pentest/advisor/explain`
+
+### Security Chatbot
+
+- Backed by Gemini 2.5 Flash (configurable — also supports Groq, OpenAI, Ollama)
+- Parses IDS alert log lines directly from clipboard paste
+- Intent detection handles: explain, remediate, impact, next steps, MITRE, pentest results, greetings
+- Multi-session chat with localStorage persistence
+- Floating chat bubble available on all pages
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+| Requirement | Version  | Notes                                      |
+|-------------|----------|--------------------------------------------|
+| Docker      | 24+      | Required for all services                  |
+| Docker Compose | v2+   | Included with Docker Desktop               |
+| Node.js     | 20+      | Only needed for local frontend development |
+| Python      | 3.10+    | Only needed for local backend development  |
+
+---
+
+## Environment Configuration
+
+The repository does not include `.env` files. You must create them before running the project.
+
+### Root `.env`
+
+Copy `.env.example` to `.env` and fill in your values:
 
 ```bash
-# 1️⃣ Clone the repository
+cp .env.example .env
+```
+
+Required variables:
+
+```env
+# MongoDB — use your Atlas URI or leave defaults for local Docker MongoDB
+MONGO_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/aegis
+
+# JWT secret — generate a random 32+ character string
+JWT_SECRET=<your_secret_here>
+JWT_EXPIRE=7d
+
+# Backend mode: static | demo | live
+MODE=static
+
+# CORS — add your frontend origin if deploying remotely
+CORS_ALLOWED_ORIGINS=http://localhost,http://localhost:80
+```
+
+### Chatbot `.env`
+
+Copy `backend/chatbot/.env.example` to `backend/chatbot/.env`:
+
+```bash
+cp backend/chatbot/.env.example backend/chatbot/.env
+```
+
+Required variables:
+
+```env
+# Choose your LLM provider: gemini | groq | openai | ollama
+LLM_PROVIDER=gemini
+
+# Gemini (recommended — free tier at https://aistudio.google.com/app/apikey)
+GEMINI_API_KEY=<your_key>
+GEMINI_MODEL=gemini-2.5-flash
+
+# Groq (alternative free option — https://console.groq.com)
+GROQ_API_KEY=
+
+# OpenAI
+OPENAI_API_KEY=
+
+# Ollama (local, no key needed — https://ollama.com)
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=llama3
+```
+
+At least one LLM provider must be configured. The system falls back through providers in order: Gemini → Groq → OpenAI → Ollama.
+
+### Auth Service `.env`
+
+The auth service reads from the root `.env`. No separate file is needed unless you want to override:
+
+```env
+PORT=5000
+NODE_ENV=production
+```
+
+---
+
+## Running with Docker
+
+This is the recommended way to run the full system.
+
+```bash
+# 1. Clone the repository
 git clone https://github.com/Areej-zeb/Aegis-Enterprise-Threat-Detection-and-Security-Advisory.git
 cd Aegis-Enterprise-Threat-Detection-and-Security-Advisory
 
-# 2️⃣ Install Python dependencies
-pip install -r requirements.txt
+# 2. Create environment files (see Environment Configuration above)
+cp .env.example .env
+cp backend/chatbot/.env.example backend/chatbot/.env
+# Edit both files with your values
 
-# 3️⃣ Install Node dependencies for unified backend
-cd backend/unified
-npm install
-cd ../..
+# 3. Build and start all services
+docker compose up --build -d
 
-# 4️⃣ Install frontend dependencies
-cd frontend_react
-npm install
-cd ../..
+# 4. Wait for all containers to become healthy (~60 seconds)
+docker ps
 
-# 5️⃣ Configure MongoDB (edit backend_auth/.env)
-# MONGO_URI=mongodb+srv://username:password@cluster.mongodb.net/
-# JWT_SECRET=your_secret_key
-
-# 6️⃣ Run the system
-# Windows:
-START_AEGIS.bat
-
-# Linux/macOS:
-chmod +x start-aegis.sh && ./start-aegis.sh
+# 5. Open the application
+# http://localhost
 ```
 
-### 🌐 Access Points
+To stop:
 
-| Service               | URL                        | Description          |
-| --------------------- | -------------------------- | -------------------- |
-| **React Dashboard**   | http://localhost:5173      | Modern web interface |
-| **Unified Backend**   | http://localhost:5000      | Express proxy + Auth |
-| **Backend API**       | http://localhost:8000      | FastAPI endpoints    |
-| **API Documentation** | http://localhost:8000/docs | Interactive API docs |
-
-### 🔑 Default Credentials
-
-```
-Email: admin@aegis.local
-Password: admin123
+```bash
+docker compose down
 ```
 
-Or create a new account via signup.
+To rebuild after code changes:
+
+```bash
+docker compose build --no-cache frontend
+docker compose up -d frontend
+```
+
+### Default Access
+
+| Service        | URL                          |
+|----------------|------------------------------|
+| Frontend       | http://localhost             |
+| Backend API    | http://localhost:8000        |
+| API Docs       | http://localhost:8000/docs   |
+| Auth Service   | http://localhost:5000        |
 
 ---
 
-## 🔧 Manual Setup
+## Running Locally (Development)
 
-<details>
-<summary><strong>🚀 Unified Backend Setup</strong></summary>
+For active development without Docker:
+
+### Backend
 
 ```bash
-# 1️⃣ Navigate to unified backend
-cd backend/unified
+# Create and activate virtual environment
+python -m venv venv
+venv\Scripts\activate        # Windows
+source venv/bin/activate     # Linux/macOS
 
-# 2️⃣ Install Node.js dependencies
+# Install dependencies
+pip install -r requirements.txt
+
+# Set environment
+set MODE=static              # Windows
+export MODE=static           # Linux/macOS
+
+# Start backend
+python -m uvicorn backend.ids.serve.app:app --host 0.0.0.0 --port 8000 --reload
+```
+
+### Frontend
+
+```bash
+cd frontend_react
 npm install
+npm run dev
+# Runs at http://localhost:5173
+```
 
-# 3️⃣ Configure environment (.env)
-# MONGO_URI=mongodb+srv://username:password@cluster.mongodb.net/
-# JWT_SECRET=your_secret_key
-# PORT=5000
+### Auth Service
 
-# 4️⃣ Start backend server
+```bash
+cd backend_auth
+npm install
 npm start
+# Runs at http://localhost:5000
 ```
 
-The unified backend:
+Note: When running locally, update `VITE_AEGIS_API_BASE_URL` in `frontend_react/.env.local` to point to your local backend:
 
-- Runs Express on port 5000
-- Proxies Python services (IDS, Pentest) from port 8000
-- Handles authentication and routing
-- Manages WebSocket connections
-
-</details>
-
-<details>
-<summary><strong>⚛️ React Frontend Setup</strong></summary>
-
-```bash
-# 1️⃣ Navigate to React app
-cd frontend_react
-
-# 2️⃣ Install Node.js dependencies
-npm install
-
-# 3️⃣ Start development server
-npm run dev
+```env
+VITE_AEGIS_API_BASE_URL=http://localhost:8000
 ```
-
-</details>
-
-<details>
-<summary><strong>🐍 Python Backend Setup (Optional)</strong></summary>
-
-```bash
-# 1️⃣ Create virtual environment
-python -m venv venv
-
-# 2️⃣ Activate virtual environment
-# Windows:
-venv\Scripts\activate
-# Linux/macOS:
-source venv/bin/activate
-
-# 3️⃣ Install dependencies
-pip install -r requirements.txt
-
-# 4️⃣ Set environment variables
-# Windows:
-set PYTHONPATH=%cd%
-set MODE=demo
-# Linux/macOS:
-export PYTHONPATH=$(pwd)
-export MODE=demo
-
-# 5️⃣ Start backend server (runs on port 8000)
-python -m uvicorn backend.ids.serve.app:app --reload --host 0.0.0.0 --port 8000
-```
-
-</details>
-
-### 🔍 Troubleshooting
-
-<details>
-<summary><strong>Common Issues & Solutions</strong></summary>
-
-| Issue                   | Solution                                            |
-| ----------------------- | --------------------------------------------------- |
-| **Port already in use** | `pkill -f uvicorn && pkill -f streamlit`            |
-| **Module not found**    | `pip install -r requirements.txt --force-reinstall` |
-| **Permission denied**   | `chmod +x start-aegis.sh`                           |
-| **Python not found**    | Use `py` instead of `python` on Windows             |
-| **Virtual env issues**  | Delete `venv` folder and recreate                   |
-
-</details>
 
 ---
 
-## 🏗️ System Architecture
-
-```mermaid
-graph TB
-    A[🌐 Network Traffic] --> B[📡 FastAPI Backend<br/>Port 8000]
-    B --> C[🧠 XGBoost ML Models]
-    B --> D[📊 React Dashboard<br/>Port 5173]
-    B --> E[📈 Streamlit Dashboard<br/>Port 8501]
-    B --> F[🔌 WebSocket Stream]
-
-    C --> G[🎯 Threat Detection]
-    C --> H[📋 SHAP Explainability]
-
-    D --> I[👤 Modern Web UI]
-    E --> J[📊 ML Analytics]
-
-    style B fill:#e1f5fe
-    style C fill:#f3e5f5
-    style D fill:#e8f5e8
-    style E fill:#fff3e0
-```
-
-### 🔧 Technology Stack
-
-<table>
-<tr>
-<td width="33%">
-
-**🔙 Backend**
-
-- FastAPI + Uvicorn
-- XGBoost ML Models
-- WebSocket Streaming
-- SHAP Explainability
-
-</td>
-<td width="33%">
-
-**🎨 Frontend**
-
-- React + TypeScript
-- Streamlit Analytics
-- Real-time Updates
-- Responsive Design
-
-</td>
-<td width="33%">
-
-**🤖 ML Pipeline**
-
-- XGBoost Classifier
-- 79% F1-Score
-- Multi-Attack Detection
-- Feature Engineering
-
-</td>
-</tr>
-</table>
-
----
-
-## 📁 Project Structure
+## Project Structure
 
 ```
-🛡️ Aegis/
-├── 🔙 backend/
-│   └── ids/
-│       ├── serve/
-│       │   ├── app.py              # 🚀 FastAPI main application
-│       │   ├── detection_service.py # 🎯 ML detection engine
-│       │   └── stream.py           # 🔌 WebSocket streaming
-│       ├── models/
-│       │   ├── xgb_baseline.py     # 🤖 XGBoost model training
-│       │   └── cnn_lstm.py         # 🧠 Deep learning models
-│       └── config.yaml             # ⚙️ System configuration
-├── 🎨 frontend_react/
+AegisIDS/
+├── backend/
+│   ├── chatbot/            # Module 3: Security advisory chatbot
+│   │   ├── advisor.py      # Intent detection, LLM integration, fallback responses
+│   │   ├── app.py          # FastAPI chatbot endpoints
+│   │   ├── rag_engine.py   # RAG pipeline (requires sentence-transformers)
+│   │   └── .env.example    # Chatbot environment template
+│   ├── ids/
+│   │   ├── serve/
+│   │   │   ├── app.py              # Main FastAPI application
+│   │   │   └── detection_service.py # ML inference engine
+│   │   ├── models/                 # Trained model wrappers
+│   │   └── engine/
+│   │       └── correlation.py      # IDS + Pentest correlation
+│   ├── pentest/
+│   │   ├── api.py          # Pentest endpoints (scan, firewall, advisor)
+│   │   ├── scanner_engine.py # Docker-based Nmap runner
+│   │   ├── matcher.py      # CVE vulnerability matching
+│   │   └── parsers.py      # Nmap XML parser
+│   └── vuln_data/          # CVE database and update pipeline
+├── backend_auth/           # Node.js authentication service (JWT + MongoDB)
+├── frontend_react/
 │   ├── src/
-│   │   ├── components/             # ⚛️ React components
-│   │   ├── pages/                  # 📄 Dashboard pages
-│   │   ├── hooks/                  # 🪝 Custom React hooks
-│   │   └── theme/                  # 🎨 Design system
-│   └── package.json                # 📦 Node.js dependencies
-├── 📊 frontend_streamlit/
-│   └── aegis_dashboard.py          # 📈 ML analytics dashboard
-├── 🎯 artifacts/
-│   ├── Syn/                        # 🔥 SYN flood models
-│   ├── mitm_arp/                   # 🕵️ MITM detection models
-│   └── DoH/                        # 🌐 DNS-over-HTTPS detection models
-├── 🌱 seed/
-│   ├── alerts.json                 # 🚨 Demo alert data
-│   └── shap_*.json                 # 🔍 SHAP explainability
-├── 📊 evaluation/
-│   ├── phase1_dataset_evaluation.py # 📈 Model metrics
-│   ├── phase2_scenario_evaluation.py # 🎭 Scenario testing
-│   └── phase3_system_evaluation.py  # 🏗️ System performance
-├── 🚀 scripts/
-│   ├── run_backend.sh              # 🔙 Backend launcher
-│   ├── run_frontend.sh             # 🎨 Frontend launcher
-│   └── train_*.sh                  # 🤖 Model training
-├── 📋 requirements.txt             # 🐍 Python dependencies
-├── 🚀 start-aegis.sh              # 🐧 Linux/macOS launcher
-├── 🚀 start-aegis.bat             # 🪟 Windows launcher
-└── 📖 README.md                    # 📚 This documentation
+│   │   ├── pages/          # Dashboard pages
+│   │   ├── components/     # Reusable UI components
+│   │   ├── context/        # Global state (chat, IDS stream, live detections)
+│   │   ├── hooks/          # Custom React hooks
+│   │   ├── api/            # API client functions
+│   │   └── utils/          # Helpers (time formatting, severity, etc.)
+│   └── nginx.conf          # Production Nginx config
+├── artifacts/              # Trained model files (.joblib)
+│   ├── Syn/                # XGBoost SYN flood model
+│   ├── DoH/                # Stacked RF DoH model
+│   └── Kitsune/            # Two-stage Kitsune model
+├── seed/                   # Demo data and SHAP example files
+├── evaluation/             # Model evaluation scripts (3 phases)
+├── datasets/               # Processed training datasets
+├── docker-compose.yml      # Production Docker Compose
+├── docker-compose.dev.yml  # Development Docker Compose
+├── Dockerfile.backend      # Backend container build
+├── .env.example            # Root environment template
+└── requirements.txt        # Python dependencies
 ```
 
 ---
 
-## 🔧 Manual Setup
+## ML Models
 
-If the automated script doesn't work:
+Three models are loaded at startup from `artifacts/`:
 
-```bash
-# 1. Create virtual environment
-python3 -m venv venv
-source venv/bin/activate
+| Model    | Type                      | Classes                                          | Dataset  |
+|----------|---------------------------|--------------------------------------------------|----------|
+| Syn      | XGBoost                   | BENIGN, DDoS_SYN                                 | CIC-IDS  |
+| DoH      | Stacked Random Forest     | Benign-DoH, Malicious-DoH, NonDoH                | CIC-DoH  |
+| Kitsune  | Binary + Multiclass (2-stage) | ARP_MitM, OS_Scan, SSL_Renegotiation         | Kitsune  |
 
-# 2. Install dependencies
-pip install -r requirements.txt
-
-# 3. Set environment variables
-export PYTHONPATH=$(pwd)
-export MODE=demo
-
-# 4. Start backend (Terminal 1)
-uvicorn backend.ids.serve.app:app --reload --host 0.0.0.0 --port 8000
-
-# 5. Start dashboard (Terminal 2)
-cd frontend_react
-npm install
-npm run dev
-```
+Models are loaded from `.joblib` files. If a model file is missing, the service starts without it and logs a warning. The detection service generates predictions from pre-cached batches for performance.
 
 ---
 
-## 🌐 Access
+## API Reference
 
-- **Dashboard**: http://localhost:5173
-- **Backend API**: http://localhost:8000
-- **API Documentation**: http://localhost:8000/docs
+Full interactive documentation is available at `http://localhost:8000/docs` when the backend is running.
 
----
+Key endpoints:
 
-## 🛑 Stop
-
-Press `Ctrl+C` in the terminal running the script.
-
----
-
-## 📊 Demo Mode
-
-The system runs in **demo mode** by default, which:
-
-- Generates random realistic network alerts every 2 seconds
-- Pre-loads 20 seed alerts on startup
-- Simulates various attack types (DDoS, Port Scan, Brute Force, etc.)
-
-Perfect for demonstrations and testing!
+| Method | Endpoint                          | Description                              |
+|--------|-----------------------------------|------------------------------------------|
+| GET    | /api/health                       | Health check                             |
+| GET    | /api/detection/live               | Fetch recent ML detections               |
+| GET    | /api/detection/metrics            | Model performance metrics                |
+| GET    | /api/explainability/{id}          | SHAP feature contributions for alert     |
+| POST   | /api/pentest/scan                 | Trigger a new Nmap scan                  |
+| GET    | /api/pentest/results/{id}         | Get scan results with CVEs               |
+| GET    | /api/pentest/history              | List all scans                           |
+| POST   | /api/pentest/advisor/explain      | LLM explanation for a CVE               |
+| POST   | /api/pentest/firewall/auto-block/{id} | Generate block rules for vulnerable ports |
+| POST   | /api/chatbot/sessions             | Create a chat session                    |
+| POST   | /api/chatbot/query                | Send a message to the advisor            |
+| WS     | /ws/detection/live                | WebSocket stream for live detections     |
 
 ---
 
-## ⚡ Live Monitoring & Auto-Refresh
+## Contributing
 
-### Architecture Design
+### Setting Up for Development
 
-- **Backend (Port 8000)**: Runs continuously 24/7, capturing traffic and generating alerts
-- **Dashboard (Port 5173)**: Web-based interface with 5 specialized tabs
-- **Live Alerts Tab**: Real-time threat feed with toggle-based auto-refresh
-- **Other Tabs**: Stable views for analysis without auto-reload interruptions
+1. Fork the repository and clone your fork
+2. Create environment files as described in [Environment Configuration](#environment-configuration)
+3. Install dependencies for the service you are working on
+4. Create a feature branch: `git checkout -b feature/your-feature-name`
+5. Make your changes and test locally
+6. Submit a pull request against `main`
 
-### Auto-Refresh Toggle (Live Alerts Tab)
+### Code Style
 
-The **Live Alerts** tab includes an **"Enable Auto-Refresh"** checkbox:
+- Python: follow PEP 8, use type hints where practical
+- TypeScript/React: functional components, no class components
+- Commit messages: use conventional commits (`feat:`, `fix:`, `chore:`, `docs:`)
 
-- ✅ **Enabled** (default): Automatically fetches new alerts every 2 seconds
-- ⬜ **Disabled**: Shows current alerts without automatic updates
-- Enterprise-ready design allows SOC analysts to pause monitoring for detailed investigation
+### Environment Files
 
-### How to Use
+Never commit `.env` files. The `.gitignore` excludes them. If you need to add a new environment variable, add it to the relevant `.env.example` file with a placeholder value and document it in this README.
 
-1. **Live Monitoring**: Navigate to "Live Alerts" tab, ensure "Enable Auto-Refresh" is checked
-2. **Global Refresh**: Click "🔄 Refresh Dashboard" button in sidebar (updates all tabs)
-3. **Browser Refresh**: Press F5 to reload the entire application
+### Adding a New LLM Provider
 
-### Production Deployment
+The chatbot supports multiple providers through `backend/chatbot/advisor.py`. To add a new provider:
 
-In a real enterprise environment:
-
-- Backend connects to network sensors and runs 24/7
-- SOC analysts enable auto-refresh during active monitoring
-- Analysts can pause to investigate specific threats without losing context
-- Other tabs remain stable for uninterrupted deep-dive analysis
+1. Add an async `_call_<provider>` function following the pattern of `_call_gemini`
+2. Add it to the `order` dict in `call_llm()`
+3. Add the API key variable to `backend/chatbot/.env.example`
+4. Document it in the Environment Configuration section above
 
 ---
 
-## 🧠 ML Model Performance
+## License
 
-<div align="center">
-
-### 📊 Model Comparison
-
-| Model               | Macro-F1 | Precision | Recall   | ROC-AUC  | Status            |
-| ------------------- | -------- | --------- | -------- | -------- | ----------------- |
-| Logistic Regression | 0.62     | 0.63      | 0.61     | 0.70     | ⚪ Baseline       |
-| Random Forest       | 0.75     | 0.76      | 0.74     | 0.81     | 🟡 Good           |
-| **XGBoost**         | **0.79** | **0.80**  | **0.79** | **0.85** | 🟢 **Production** |
-
-</div>
-
-### 🎯 Top Features (SHAP Analysis)
-
-<table>
-<tr>
-<td width="50%">
-
-**🔥 Most Important Features**
-
-1. `pkt_rate` - Packets per second (0.42)
-2. `syn_ratio` - SYN packet ratio (0.31)
-3. `byte_rate` - Bytes per second (0.25)
-4. `flow_duration` - Connection duration (0.18)
-5. `avg_pkt_size` - Average packet size (0.14)
-
-</td>
-<td width="50%">
-
-**🎭 Attack Types Detected**
-
-- 🔥 **SYN Flood** - TCP SYN attacks
-- 🕵️ **MITM ARP** - ARP spoofing attacks
-- 🌐 **DNS Exfiltration** - Data exfiltration via DNS
-- 🚪 **Port Scanning** - Network reconnaissance
-- 💥 **DDoS** - Distributed denial of service
-- 🔓 **Brute Force** - Password attacks
-
-</td>
-</tr>
-</table>
+MIT License. See `LICENSE` for details.
 
 ---
 
-## 🔒 Security Features
+## Authors
 
-<div align="center">
+Sahar — Module 3 (Security Advisory Chatbot)
+Areej Zeb — Module 1 (IDS), Module 2 (Pentest Scanner), System Integration
 
-| Feature                        | Description                           | Status    |
-| ------------------------------ | ------------------------------------- | --------- |
-| **🚨 Severity Classification** | Critical, High, Medium, Low           | ✅ Active |
-| **🎯 Confidence Scoring**      | ML-based threat probability (0-1)     | ✅ Active |
-| **🔍 Attack Type Detection**   | 10+ attack categories                 | ✅ Active |
-| **🌐 Source IP Tracking**      | Automatic threat actor identification | ✅ Active |
-| **📡 Protocol Analysis**       | TCP, UDP, ICMP monitoring             | ✅ Active |
-| **⚡ Real-time Alerts**        | Sub-second detection & notification   | ✅ Active |
-
-</div>
-
----
-
-## 📊 Demo Mode Features
-
-<table>
-<tr>
-<td width="50%">
-
-### 🎭 **Simulation Capabilities**
-
-- **Realistic Traffic Patterns** with statistical variation
-- **Multi-Attack Scenarios** across different protocols
-- **Time-based Attack Sequences** for testing
-- **Configurable Alert Rates** (1-3 seconds)
-
-</td>
-<td width="50%">
-
-### 📈 **Analytics & Monitoring**
-
-- **Live Performance Metrics** with model accuracy
-- **Attack Distribution Charts** by type and severity
-- **Time-series Visualization** of threat patterns
-- **SHAP Explainability** for each detection
-
-</td>
-</tr>
-</table>
-
----
-
-## 🐛 Troubleshooting
-
-<details>
-<summary><strong>🔧 Common Issues</strong></summary>
-
-### Port Already in Use
-
-```bash
-# Kill existing processes
-pkill -f uvicorn
-pkill -f streamlit
-pkill -f node
-
-# Or on Windows:
-taskkill /f /im python.exe
-taskkill /f /im node.exe
-```
-
-### Python/Module Issues
-
-```bash
-# Reinstall dependencies
-source venv/bin/activate  # Linux/macOS
-# or
-venv\Scripts\activate     # Windows
-
-pip install -r requirements.txt --force-reinstall
-```
-
-### Permission Denied
-
-```bash
-# Linux/macOS:
-chmod +x start-aegis.sh
-chmod +x scripts/*.sh
-
-# Windows: Run as Administrator
-```
-
-### Virtual Environment Issues
-
-```bash
-# Delete and recreate
-rm -rf venv  # Linux/macOS
-# or
-rmdir /s venv  # Windows
-
-python -m venv venv
-```
-
-### WSL/Ubuntu Setup
-
-```powershell
-# In PowerShell (Windows)
-wsl --install -d Ubuntu
-wsl --list --verbose
-
-# Then in WSL Ubuntu:
-cd /mnt/c/path/to/aegis
-./start-aegis.sh
-```
-
-</details>
-
----
-
-## 🚀 Development
-
-<details>
-<summary><strong>🛠️ Development Setup</strong></summary>
-
-### Backend Development
-
-```bash
-# Install development dependencies
-pip install -r requirements.txt
-pip install pytest black flake8
-
-# Run tests
-pytest
-
-# Format code
-black backend/
-
-# Start with hot reload
-uvicorn backend.ids.serve.app:app --reload --port 8000
-```
-
-### Frontend Development
-
-```bash
-# React development
-cd frontend_react
-npm install
-npm run dev
-
-# Streamlit development
-cd frontend_streamlit
-streamlit run aegis_dashboard.py --server.runOnSave true
-```
-
-### Model Training
-
-```bash
-# Train all models
-./scripts/train_ids.sh
-
-# Train specific model
-python backend/ids/models/xgb_baseline.py
-```
-
-</details>
-
----
-
-## 📈 Roadmap
-
-<table>
-<tr>
-<td width="50%">
-
-### ✅ **Completed**
-
-- [x] Real-time ML detection engine
-- [x] Dual dashboard system (React + Streamlit)
-- [x] WebSocket streaming
-- [x] SHAP explainability
-- [x] Multi-attack type support
-- [x] Demo mode with realistic data
-
-</td>
-<td width="50%">
-
-### 🔄 **In Progress**
-
-- [ ] Database persistence (PostgreSQL)
-- [ ] User authentication & RBAC
-- [ ] Alert correlation engine
-- [ ] Custom rule engine
-- [ ] Mobile-responsive design
-- [ ] Docker containerization
-
-</td>
-</tr>
-</table>
-
-### 🎯 **Future Enhancements**
-
-- **🤖 Automated Penetration Testing** - AI-driven security assessment
-- **💬 Security Chatbot** - Natural language threat analysis
-- **📊 Advanced Analytics** - Predictive threat modeling
-- **🔗 SIEM Integration** - Enterprise security platform connectivity
-
----
-
-## 📄 License
-
-```
-MIT License - See LICENSE file for details
-```
-
----
-
-## 👥 Contributors
-
-<div align="center">
-
-**🛡️ Areej Zeb** - _Lead Developer_  
-[![GitHub](https://img.shields.io/badge/GitHub-Areej--zeb-black.svg)](https://github.com/Areej-zeb)
-
-_Contributions welcome! Please read our contributing guidelines._
-
-</div>
-
----
-
-## 🙏 Acknowledgments
-
-<div align="center">
-
-**Built with ❤️ for cybersecurity professionals**
-
-[![XGBoost](https://img.shields.io/badge/XGBoost-ML%20Framework-orange.svg)](https://xgboost.readthedocs.io)
-[![FastAPI](https://img.shields.io/badge/FastAPI-Backend-green.svg)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-Frontend-blue.svg)](https://reactjs.org)
-[![Streamlit](https://img.shields.io/badge/Streamlit-Analytics-red.svg)](https://streamlit.io)
-
-_Special thanks to the open-source community for making this project possible._
-
-</div>
-
----
-
-<div align="center">
-
-### 🌟 Star this repository if you find it useful!
-
-_Help us improve Aegis IDS by reporting issues and suggesting features._
-
-</div>
+Supervisor: Dr. Sana Aurangzeb
+National University of Computer and Emerging Sciences, Islamabad
+2025–2026
