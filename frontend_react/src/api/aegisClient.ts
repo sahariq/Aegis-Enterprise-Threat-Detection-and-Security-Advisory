@@ -1,7 +1,13 @@
 // src/api/aegisClient.ts
 
 const API_BASE_URL =
-  import.meta.env.VITE_AEGIS_API_BASE_URL || "http://localhost:8000";
+  import.meta.env.VITE_AEGIS_API_BASE_URL || ""; // Default to relative path for Docker/Nginx proxy
+
+// Helper: resolve a path against API_BASE_URL or current origin
+function resolveApiUrl(path: string): URL {
+  const base = API_BASE_URL || window.location.origin;
+  return new URL(path, base);
+}
 
 // ---------- Common envelope & error ----------
 
@@ -217,7 +223,8 @@ export interface MetricsParams {
 // ---------- Helpers ----------
 
 function buildUrl(path: string, params?: Record<string, any>): string {
-  const url = new URL(path, API_BASE_URL);
+  const base = API_BASE_URL || window.location.origin;
+  const url = new URL(path, base);
   if (params) {
     Object.entries(params).forEach(([key, value]) => {
       if (
@@ -560,7 +567,7 @@ export async function runPhase1Evaluation(
   attackType: "Syn" | "mitm_arp" | "dns_exfiltration"
 ): Promise<EvaluationResponse> {
   const response = await fetch(
-    `${API_BASE_URL}/api/evaluation/phase1/${attackType}`,
+    resolveApiUrl(`/api/evaluation/phase1/${attackType}`).toString(),
     {
       method: "GET",
       headers: {
@@ -586,7 +593,7 @@ export async function runPhase2Evaluation(
   attackType: "Syn" | "mitm_arp" | "dns_exfiltration",
   scenario?: "all_benign" | "pure_attack" | "mixed_timeline" | "stealth_slow"
 ): Promise<EvaluationResponse> {
-  const url = new URL(`${API_BASE_URL}/api/evaluation/phase2/${attackType}`);
+  const url = resolveApiUrl(`/api/evaluation/phase2/${attackType}`);
   if (scenario) {
     url.searchParams.set("scenario", scenario);
   }
@@ -616,7 +623,7 @@ export async function runPhase3Evaluation(
   batchSize: number = 100,
   testType: "benign" | "attack" | "mixed" = "mixed"
 ): Promise<EvaluationResponse> {
-  const url = new URL(`${API_BASE_URL}/api/evaluation/phase3/batch`);
+  const url = resolveApiUrl(`/api/evaluation/phase3/batch`);
   url.searchParams.set("attack_type", attackType);
   url.searchParams.set("batch_size", batchSize.toString());
   url.searchParams.set("test_type", testType);
@@ -642,7 +649,7 @@ export async function runPhase3Evaluation(
  * Get evaluation summary for all phases
  */
 export async function getEvaluationSummary(): Promise<any> {
-  const response = await fetch(`${API_BASE_URL}/api/evaluation/summary`, {
+  const response = await fetch(resolveApiUrl(`/api/evaluation/summary`).toString(), {
     method: "GET",
     headers: {
       "Content-Type": "application/json",
@@ -687,7 +694,7 @@ export async function fetchLiveDetections(
   numFlows: number = 10,
   attackTypes?: string[]
 ): Promise<LiveDetectionResponse> {
-  const url = new URL(`${API_BASE_URL}/api/detection/live`);
+  const url = resolveApiUrl(`/api/detection/live`);
   url.searchParams.set("n", numFlows.toString());
 
   if (attackTypes && attackTypes.length > 0) {
@@ -866,7 +873,7 @@ export async function createChatSession(context?: Record<string, any>): Promise<
   const response = await fetch(buildUrl("/api/chatbot/sessions"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ context }),
+    body: JSON.stringify({ user_context: context }),
   });
   if (!response.ok) throw new Error("Failed to create chat session");
   return response.json();
@@ -880,15 +887,26 @@ export async function sendChatMessage(
   query: string,
   context?: Record<string, any>
 ): Promise<AdvisoryResponse> {
-  const response = await fetch(buildUrl("/api/chatbot/query"), {
+  const body = { session_id: sessionId, query, context: context || {} };
+  let response = await fetch(buildUrl("/api/chatbot/query"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      session_id: sessionId,
-      query: query,
-      context: context || {},
-    }),
+    body: JSON.stringify(body),
   });
+
+  // Session expired (backend restarted) — create a new one and retry once
+  if (response.status === 404) {
+    const newSession = await createChatSession();
+    body.session_id = newSession.id;
+    // Store new session id so ChatContext can pick it up
+    (window as any).__aegis_new_session_id = newSession.id;
+    response = await fetch(buildUrl("/api/chatbot/query"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
   if (!response.ok) throw new Error("Failed to send message");
   return response.json();
 }

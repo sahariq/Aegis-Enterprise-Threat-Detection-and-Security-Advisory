@@ -13,6 +13,9 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+# Make pip more resilient for large downloads (longer timeout, more retries)
+ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
+
 # Install system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
@@ -25,9 +28,24 @@ WORKDIR /app
 
 # Copy requirements first for better caching
 COPY requirements.txt .
+# Optional faster CPU-only requirements for local Docker builds
+# If `requirements.docker.txt` exists, use it to speed up builds on CPU-only hosts.
+COPY requirements.docker.txt .
 
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+# Preinstall CPU-only PyTorch to avoid pip pulling CUDA/NVIDIA wheels
+RUN pip install --no-cache-dir --prefer-binary --index-url https://download.pytorch.org/whl/cpu \
+        torch torchvision torchaudio || true
+
+# Install Python dependencies (prefer lighter docker requirements when provided)
+# Use --prefer-binary to favor prebuilt wheels and reduce build failures
+RUN if [ -f requirements.docker.txt ]; then \
+            pip install --no-cache-dir --prefer-binary -r requirements.docker.txt; \
+        else \
+            pip install --no-cache-dir --prefer-binary -r requirements.txt; \
+        fi
+
+# Pre-download SentenceTransformer model to avoid runtime downloads
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 
 # Copy application code
 COPY backend/ ./backend/

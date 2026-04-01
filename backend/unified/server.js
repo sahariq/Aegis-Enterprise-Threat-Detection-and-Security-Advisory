@@ -8,7 +8,9 @@ import { fileURLToPath } from "url";
 import http from "http";
 import httpProxy from "http-proxy";
 
-dotenv.config();
+// Load .env from project root (two levels up from backend/unified)
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../");
+dotenv.config({ path: path.join(projectRoot, ".env") });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -65,7 +67,10 @@ function startAuthBackend() {
       stdio: "inherit",
       env: { 
         ...process.env,
-        PORT: "5001"  // Explicitly set port for auth backend
+        PORT: "5001",  // Explicitly set port for auth backend
+        JWT_SECRET: process.env.JWT_SECRET || "fallback_jwt_secret_dev",
+        JWT_EXPIRE: process.env.JWT_EXPIRE || "7d",
+        MONGO_URI: process.env.MONGO_URI || "",
       }
     });
 

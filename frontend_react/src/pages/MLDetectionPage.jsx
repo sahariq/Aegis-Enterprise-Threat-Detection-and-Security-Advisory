@@ -2,14 +2,13 @@
 // Real-time ML Detection Dashboard with integrated models
 
 import { useState, useEffect } from 'react';
-import { useLiveDetection } from '../hooks/useLiveDetection';
+import { useLiveDetectionContext } from '../context/LiveDetectionContext';
 import { 
   Activity, 
   Shield, 
   AlertTriangle, 
-  CheckCircle, 
+  CheckCircle,
   Zap, 
-  Database, 
   TrendingUp, 
   Download,
   Play,
@@ -19,12 +18,12 @@ import {
   Filter,
   ScrollText,
   BrainCircuit,
-  Server,
   Circle
 } from 'lucide-react';
 import { exportDetectionsAsJSON, exportDetectionsAsCSV } from '../api/detectionClient';
 import { SeverityBadge, StatusPill } from '../components/common';
 import { getSeverityColor, CRITICAL_SEVERITY_COLOR } from '../utils/severityUtils';
+import { formatTimePKT } from '../utils/time';
 import { useSystemStatus } from '../hooks/useSystemStatus';
 import '../index.css';
 
@@ -33,6 +32,7 @@ export default function MLDetectionPage() {
   const [severityFilter, setSeverityFilter] = useState(['critical', 'high', 'medium', 'low']);
   const [autoScroll, setAutoScroll] = useState(true);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
   
   // Get system status for mock mode detection
   const { systemStatus } = useSystemStatus();
@@ -41,19 +41,18 @@ export default function MLDetectionPage() {
   const {
     detections,
     metrics,
-    systemInfo,
     isConnected,
     isLoading,
     error,
     connect,
     disconnect,
     clearDetections,
-    fetchBatchDetections
-  } = useLiveDetection({ maxAlerts: 200 });
+    fetchBatch: fetchBatchDetections,
+  } = useLiveDetectionContext();
   
   // Filter detections
   const filteredDetections = detections.filter(d => {
-    const matchesAttack = attackTypeFilter === 'all' || d.model_type === attackTypeFilter;
+    const matchesAttack = attackTypeFilter === 'all' || d.attack_type === attackTypeFilter;
     const matchesSeverity = severityFilter.includes(d.severity);
     return matchesAttack && matchesSeverity;
   });
@@ -128,53 +127,6 @@ export default function MLDetectionPage() {
               <strong style={{ color: '#f87171' }}>Error:</strong>
               <span style={{ color: '#fca5a5', marginLeft: '0.5rem' }}>{error}</span>
             </div>
-          </div>
-        </div>
-      )}
-      
-      {/* System Status Card */}
-      {systemInfo && systemInfo.models && (
-        <div className="aegis-card" style={{ marginBottom: '1.5rem' }}>
-          <div className="aegis-card-header">
-            <div>
-              <h2>System Status</h2>
-              <p className="aegis-card-subtext">
-                ML models loaded and ready for detection
-              </p>
-            </div>
-            <Server size={20} strokeWidth={1.6} style={{ color: '#60a5fa' }} />
-          </div>
-          <div className="aegis-dash-top-row" style={{ marginTop: '1rem' }}>
-            {Object.entries(systemInfo.models).map(([name, info]) => (
-              <div key={name} className="aegis-stat-card">
-                <div className="aegis-stat-meta">
-                  <div className="aegis-stat-icon">
-                    <Database size={18} strokeWidth={1.6} />
-                  </div>
-                  <span className="aegis-stat-label">{name}</span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
-                  <div style={{ fontSize: '12px', color: '#9ca9cb' }}>
-                    Type: <span style={{ color: '#e5e7eb', fontWeight: 500 }}>{info.type || 'N/A'}</span>
-                  </div>
-                  <div style={{ fontSize: '12px', color: '#9ca9cb' }}>
-                    Classes: <span style={{ color: '#e5e7eb', fontWeight: 500 }}>{info.num_classes || 'N/A'}</span>
-                  </div>
-                  <div style={{ marginTop: '4px' }}>
-                    <span className="ids-severity-pill ids-severity-low" style={{ 
-                      background: 'rgba(34, 197, 94, 0.15)',
-                      color: '#4ade80',
-                      borderColor: 'rgba(34, 197, 94, 0.7)',
-                      fontSize: '11px',
-                      padding: '2px 8px'
-                    }}>
-                      <CheckCircle size={10} style={{ marginRight: '4px' }} />
-                      Loaded
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       )}
@@ -391,10 +343,12 @@ export default function MLDetectionPage() {
                 cursor: 'pointer'
               }}
             >
-              <option value="all">All Types</option>
-              <option value="Syn">SYN Flood</option>
-              <option value="mitm_arp">MITM ARP</option>
-              <option value="dns_exfiltration">DNS Exfiltration</option>
+              <option value="all">All Attack Types</option>
+              <option value="DDoS_SYN">DDoS SYN Flood</option>
+              <option value="DoH_Malicious_Tunnel">Malicious DoH Tunnel</option>
+              <option value="MITM_ARP_Kitsune">ARP Man-in-the-Middle</option>
+              <option value="SSL_Renegotiation_Attack">SSL Renegotiation Attack</option>
+              <option value="OS_Fingerprint_Scan">OS Fingerprint Scan</option>
             </select>
           </div>
 
@@ -762,6 +716,7 @@ export default function MLDetectionPage() {
               <table className="aegis-table">
                 <thead>
                   <tr>
+                    <th>ID</th>
                     <th>Time</th>
                     <th>Source</th>
                     <th>Destination</th>
@@ -777,8 +732,39 @@ export default function MLDetectionPage() {
                     const labelStyle = getLabelColor(detection.label);
                     return (
                       <tr key={detection.id}>
+                        <td style={{ fontSize: '12px', fontFamily: 'monospace', color: '#9ca3af', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <span>{detection.id}</span>
+                            <button
+                              onClick={() => {
+                                // Copy full alert line so chatbot has all context without a lookup
+                                const ts = detection.timestamp || '';
+                                const src = `${detection.src_ip || '?'}:${detection.src_port || '?'}`;
+                                const dst = `${detection.dst_ip || '?'}:${detection.dst_port || '?'}`;
+                                const proto = detection.protocol || 'TCP';
+                                const attack = detection.attack_type || detection.model_type || 'Unknown';
+                                const sev = detection.severity || 'unknown';
+                                const score = detection.score != null ? `${(detection.score * 100).toFixed(1)}%` : '?';
+                                const label = detection.label || 'ATTACK';
+                                const alertLine = `${ts}\t${src}\t${dst}\t${proto}\t${attack}\t${sev}\t${score}\t${label}`;
+                                navigator.clipboard.writeText(alertLine);
+                                setCopiedId(detection.id);
+                                setTimeout(() => setCopiedId(null), 1500);
+                              }}
+                              title="Copy alert to paste in chatbot"
+                              style={{
+                                background: 'none', border: 'none', cursor: 'pointer',
+                                padding: '2px 5px', borderRadius: '4px',
+                                color: copiedId === detection.id ? '#4ade80' : '#6b7280',
+                                fontSize: '0.7rem', flexShrink: 0,
+                              }}
+                            >
+                              {copiedId === detection.id ? '✓' : '⧉'}
+                            </button>
+                          </div>
+                        </td>
                         <td style={{ fontSize: '13px', color: '#e5e7eb' }}>
-                          {new Date(detection.timestamp).toLocaleTimeString()}
+                          {formatTimePKT(detection.timestamp)}
                         </td>
                         <td style={{ fontSize: '13px', color: '#e5e7eb', fontFamily: 'monospace' }}>
                           {detection.src_ip || 'N/A'}:{detection.src_port || 'N/A'}

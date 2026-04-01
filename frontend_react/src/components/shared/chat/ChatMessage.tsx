@@ -44,7 +44,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
     .join(' ');
 
   const formatTime = (date: Date) => {
-    return date.toLocaleTimeString('en-US', {
+    return date.toLocaleTimeString('en-PK', {
+      timeZone: 'Asia/Karachi',
       hour: '2-digit',
       minute: '2-digit',
       hour12: true,

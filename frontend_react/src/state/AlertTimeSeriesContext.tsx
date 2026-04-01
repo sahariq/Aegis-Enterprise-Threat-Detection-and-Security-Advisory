@@ -203,7 +203,8 @@ export function AlertTimeSeriesProvider({ children }: { children: ReactNode }) {
   const getChartData = useCallback(() => {
     return series.map(point => {
       const date = new Date(point.timestamp);
-      const time = date.toLocaleTimeString('en-US', {
+      const time = date.toLocaleTimeString('en-PK', {
+        timeZone: 'Asia/Karachi',
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit'

@@ -40,8 +40,18 @@ from backend.ids.serve.mock_mode_router import router as mock_mode_router
 # Import mock mode controller
 from ids.mock_mode_controller import MockModeController
 
-# Import chatbot router (Phase 5) - TEMPORARILY DISABLED
-# from backend.chatbot.api import router as chatbot_router
+# Import chatbot router (Phase 5)
+try:
+    from backend.chatbot.api import router as chatbot_router
+except Exception:
+    # Fallback: some chatbot packages expose a FastAPI app at backend.chatbot.app
+    try:
+        from backend.chatbot.app import app as chatbot_app
+        chatbot_router = chatbot_app.router
+    except Exception:
+        # Final fallback: create an empty APIRouter to avoid import errors
+        from fastapi import APIRouter
+        chatbot_router = APIRouter()
 
 # ---------------------------------------------------------------------
 # App setup
@@ -56,8 +66,8 @@ app.include_router(mock_mode_router)
 from backend.ids.serve.mock_auth import router as auth_router
 app.include_router(auth_router)
 
-# Include chatbot router - TEMPORARILY DISABLED
-# app.include_router(chatbot_router)
+# Include chatbot router
+app.include_router(chatbot_router)
 
 # Allow both Streamlit (8501) and Vite/React (5173, 5174, 80) by default
 default_origins = [

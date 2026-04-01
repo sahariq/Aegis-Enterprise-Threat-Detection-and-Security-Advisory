@@ -42,7 +42,8 @@ const AlertFrequencyChart: React.FC<AlertFrequencyChartProps> = ({
 
     for (let i = 0; i < timeWindowSeconds / 10; i++) {
       const bucketTime = windowStart + i * bucketSize;
-      const label = new Date(bucketTime).toLocaleTimeString('en-US', { 
+      const label = new Date(bucketTime).toLocaleTimeString('en-PK', { 
+        timeZone: 'Asia/Karachi',
         hour: '2-digit', 
         minute: '2-digit', 
         second: '2-digit' 
@@ -55,7 +56,8 @@ const AlertFrequencyChart: React.FC<AlertFrequencyChartProps> = ({
       const alertTime = new Date(alert.timestamp).getTime();
       const bucketIndex = Math.floor((alertTime - windowStart) / bucketSize);
       const bucketTime = windowStart + bucketIndex * bucketSize;
-      const label = new Date(bucketTime).toLocaleTimeString('en-US', { 
+      const label = new Date(bucketTime).toLocaleTimeString('en-PK', { 
+        timeZone: 'Asia/Karachi',
         hour: '2-digit', 
         minute: '2-digit', 
         second: '2-digit' 

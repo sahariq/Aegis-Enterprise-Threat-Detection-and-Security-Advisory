@@ -16,6 +16,9 @@ import RequireAuth from "./routes/RequireAuth";
 import PentestPage from "./pages/PentestPage";
 import { RootDataProvider } from "./components/RootDataProvider";
 import { AlertStoreProvider } from "./store/alertStore";
+import { LiveDetectionProvider } from "./context/LiveDetectionContext";
+import { ChatProvider } from "./context/ChatContext";
+import { IDSStreamProvider } from "./context/IDSStreamContext";
 
 function useCursorGlow() {
   useEffect(() => {
@@ -99,6 +102,9 @@ function App() {
 
   return (
     <AlertStoreProvider>
+      <LiveDetectionProvider>
+      <IDSStreamProvider>
+      <ChatProvider>
       <RootDataProvider pollingInterval={3000}>
         <AlertTimeSeriesProvider>
           <Routes>
@@ -109,63 +115,14 @@ function App() {
 
             {/* Protected routes */}
             <Route element={<RequireAuth />}>
-              <Route
-                path="/"
-                element={
-                  <AppShell>
-                    <DashboardPage />
-                  </AppShell>
-                }
-              />
-              <Route
-                path="/dashboard"
-                element={
-                  <AppShell>
-                    <DashboardPage />
-                  </AppShell>
-                }
-              />
-              <Route
-                path="/ids"
-                element={
-                  <AppShell>
-                    <IDSPage />
-                  </AppShell>
-                }
-              />
+              <Route path="/" element={<AppShell><DashboardPage /></AppShell>} />
+              <Route path="/dashboard" element={<AppShell><DashboardPage /></AppShell>} />
+              <Route path="/ml-detection" element={<AppShell><MLDetectionPage /></AppShell>} />
+              <Route path="/ids" element={<AppShell><IDSPage /></AppShell>} />
               <Route path="/monitor" element={<Navigate to="/ids" replace />} />
-              <Route
-                path="/settings"
-                element={
-                  <AppShell>
-                    <SettingsPage />
-                  </AppShell>
-                }
-              />
-              <Route
-                path="/ml-detection"
-                element={
-                  <AppShell>
-                    <MLDetectionPage />
-                  </AppShell>
-                }
-              />
-              <Route
-                path="/pentest"
-                element={
-                  <AppShell>
-                    <PentestPage />
-                  </AppShell>
-                }
-              />
-              <Route
-                path="/chatbot"
-                element={
-                  <AppShell>
-                    <ChatbotPage />
-                  </AppShell>
-                }
-              />
+              <Route path="/settings" element={<AppShell><SettingsPage /></AppShell>} />
+              <Route path="/pentest" element={<AppShell><PentestPage /></AppShell>} />
+              <Route path="/chatbot" element={<AppShell><ChatbotPage /></AppShell>} />
             </Route>
 
             {/* Fallback */}
@@ -173,6 +130,9 @@ function App() {
           </Routes>
         </AlertTimeSeriesProvider>
       </RootDataProvider>
+      </ChatProvider>
+      </IDSStreamProvider>
+      </LiveDetectionProvider>
     </AlertStoreProvider>
   );
 }

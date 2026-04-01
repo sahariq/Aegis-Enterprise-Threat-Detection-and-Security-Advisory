@@ -20,10 +20,14 @@ import {
   Maximize2,
   Minimize2,
   Network,
+  Plus,
+  Trash2,
+  MessageCircle,
 } from "lucide-react";
 import "../index.css";
 import { StatusPill } from "../components/common";
 import { useSystemStatus } from "../hooks/useSystemStatus";
+import { useChatContext } from "../context/ChatContext";
 import {
   createChatSession,
   sendChatMessage,
@@ -60,12 +64,11 @@ const INITIAL_MESSAGES: Message[] = [
 ];
 
 function ChatbotPage() {
-  const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
+  const { messages, sessionId, setMessages, setSessionId, sessions, activeId, newChat, deleteChat, switchChat } = useChatContext();
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(true);
-  const [sessionId, setSessionId] = useState<string | null>(null);
   
   const { systemStatus } = useSystemStatus();
   const isMockMode = systemStatus?.isMockMode;
@@ -73,21 +76,13 @@ function ChatbotPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Initialize session
+  // Initialize session — reuse existing if already stored
   useEffect(() => {
+    if (sessionId) return; // already have one from localStorage
     const initSession = async () => {
       try {
         const session = await createChatSession();
         setSessionId(session.id);
-        if (session.messages && session.messages.length > 0) {
-           const mappedMessages: Message[] = session.messages.map((m: ApiChatMessage) => ({
-             id: m.id || Math.random().toString(),
-             type: m.role === 'assistant' ? 'bot' : 'user',
-             content: m.content,
-             timestamp: new Date().toISOString(),
-           }));
-           setMessages(mappedMessages);
-        }
       } catch (err) {
         console.error("Failed to initialize chat session", err);
       }
@@ -127,6 +122,13 @@ function ChatbotPage() {
     try {
       const response: AdvisoryApiResponse = await sendChatMessage(sessionId || "", currentInput);
       
+      // Pick up new session ID if backend auto-created one after expiry
+      const newSid = (window as any).__aegis_new_session_id;
+      if (newSid && newSid !== sessionId) {
+        setSessionId(newSid);
+        delete (window as any).__aegis_new_session_id;
+      }
+
       const aiResponse: Message = {
         id: Date.now().toString(),
         type: "bot",
@@ -198,9 +200,11 @@ function ChatbotPage() {
 
   // Format timestamp
   const formatTime = (timestamp: string) => {
-    return new Date(timestamp).toLocaleTimeString([], { 
-      hour: '2-digit', 
-      minute: '2-digit' 
+    return new Date(timestamp).toLocaleTimeString('en-PK', {
+      timeZone: 'Asia/Karachi',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
     });
   };
 
@@ -218,19 +222,19 @@ function ChatbotPage() {
           <div className="ids-chat-controls">
             <button
               type="button"
+              onClick={newChat}
+              className="ids-icon-btn"
+              title="New Chat"
+            >
+              <Plus size={16} />
+            </button>
+            <button
+              type="button"
               onClick={() => setIsExpanded(!isExpanded)}
               className="ids-icon-btn"
               title={isExpanded ? "Minimize" : "Expand"}
             >
               {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-            </button>
-            <button
-              type="button"
-              onClick={handleClearChat}
-              className="ids-icon-btn"
-              title="Clear Chat"
-            >
-              <X size={16} />
             </button>
           </div>
         </div>
@@ -238,54 +242,64 @@ function ChatbotPage() {
 
       <div className={`aegis-chat-container ${isExpanded ? 'aegis-chat-container--expanded' : ''}`}>
         <div className="aegis-chat-sidebar">
-          <div className="aegis-card" style={{ height: '100%' }}>
-            <div className="aegis-card-header">
-              <h2>Quick Actions</h2>
-              <p className="aegis-card-subtext">Common security queries</p>
-            </div>
-
-            <div className="ids-quick-actions">
-              <button onClick={() => handleQuickAction("threat_analysis")} className="ids-quick-action-btn">
-                <Shield size={18} />
-                <div>
-                  <span className="ids-quick-action-title">Threat Analysis</span>
-                  <span className="ids-quick-action-desc">Analyze IDS alerts</span>
-                </div>
-              </button>
-
-              <button onClick={() => handleQuickAction("incident_response")} className="ids-quick-action-btn">
-                <AlertTriangle size={18} />
-                <div>
-                  <span className="ids-quick-action-title">Incident Response</span>
-                  <span className="ids-quick-action-desc">Breach response steps</span>
-                </div>
-              </button>
-
-              <button onClick={() => handleQuickAction("compliance_check")} className="ids-quick-action-btn">
-                <FileText size={18} />
-                <div>
-                  <span className="ids-quick-action-title">Compliance Check</span>
-                  <span className="ids-quick-action-desc">NIST CSF, ISO 27001</span>
-                </div>
-              </button>
-
-              <button onClick={() => handleQuickAction("vulnerability_scan")} className="ids-quick-action-btn">
-                <Search size={18} />
-                <div>
-                  <span className="ids-quick-action-title">Vulnerability Scan</span>
-                  <span className="ids-quick-action-desc">Scan procedures</span>
-                </div>
+          <div className="aegis-card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <div className="aegis-card-header" style={{ flexShrink: 0 }}>
+              <h2>Chats</h2>
+              <button
+                type="button"
+                onClick={newChat}
+                className="ids-icon-btn"
+                title="New Chat"
+                style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', padding: '4px 8px' }}
+              >
+                <Plus size={13} /> New
               </button>
             </div>
 
-            <div className="ids-chat-info">
+            {/* Sessions list */}
+            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 0' }}>
+              {sessions.map(s => (
+                <div
+                  key={s.id}
+                  onClick={() => switchChat(s.id)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '8px',
+                    padding: '8px 10px', borderRadius: '8px', cursor: 'pointer',
+                    background: s.id === activeId ? 'rgba(96,165,250,0.12)' : 'transparent',
+                    border: `1px solid ${s.id === activeId ? 'rgba(96,165,250,0.3)' : 'transparent'}`,
+                    transition: 'all 0.15s',
+                  }}
+                  onMouseEnter={e => { if (s.id !== activeId) (e.currentTarget as HTMLDivElement).style.background = 'rgba(255,255,255,0.04)'; }}
+                  onMouseLeave={e => { if (s.id !== activeId) (e.currentTarget as HTMLDivElement).style.background = 'transparent'; }}
+                >
+                  <MessageCircle size={13} color={s.id === activeId ? '#60a5fa' : '#6b7280'} style={{ flexShrink: 0 }} />
+                  <span style={{ flex: 1, fontSize: '12px', color: s.id === activeId ? '#e5e7eb' : '#9ca3af', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {s.title}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={e => { e.stopPropagation(); deleteChat(s.id); }}
+                    title="Delete chat"
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280', padding: '2px', flexShrink: 0, opacity: 0.6 }}
+                    onMouseEnter={e => (e.currentTarget as HTMLButtonElement).style.color = '#f87171'}
+                    onMouseLeave={e => (e.currentTarget as HTMLButtonElement).style.color = '#6b7280'}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="ids-chat-info" style={{ flexShrink: 0, marginTop: '8px' }}>
               <div className="ids-chat-info-icon"><Sparkles size={14} /></div>
               <p className="ids-chat-info-text">
-                Powered by LangChain and threat intelligence.{isMockMode && " Using mock data."}
+                Powered by Gemini AI{isMockMode && " (mock)"}
               </p>
             </div>
           </div>
         </div>
+
+        
 
         <div className="aegis-chat-main">
           <div className="aegis-card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>

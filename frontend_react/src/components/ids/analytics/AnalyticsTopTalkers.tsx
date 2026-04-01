@@ -87,7 +87,7 @@ export const AnalyticsTopTalkers: React.FC<TopTalkersProps> = ({ talkers, onIPCl
                     {talker.ip}
                   </p>
                   <p style={{ fontSize: '11px', color: '#9fb3d9', margin: '2px 0 0 0' }}>
-                    {talker.count} alerts • {new Date(talker.last_seen).toLocaleTimeString()}
+                    {talker.count} alerts • {new Date(talker.last_seen).toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi' })}
                   </p>
                 </div>
               </div>

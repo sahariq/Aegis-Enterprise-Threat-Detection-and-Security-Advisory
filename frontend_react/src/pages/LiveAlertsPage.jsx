@@ -8,6 +8,7 @@ import { useWebSocketAlerts } from "../hooks/useWebSocketAlerts.ts";
 import { AlertToast } from "../components/alerts/AlertToast.tsx";
 import { useSystemStatus } from "../hooks/useSystemStatus.ts";
 import { generateRecentAlerts } from "../utils/mockDataGenerator.ts";
+import { formatPKT } from "../utils/time";
 
 function LiveAlertsPage() {
   const [alerts, setAlerts] = useState([]);
@@ -21,6 +22,13 @@ function LiveAlertsPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [useWebSocket, setUseWebSocket] = useState(true);
   const [toastAlert, setToastAlert] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
+
+  const copyAlertId = (id) => {
+    navigator.clipboard.writeText(id);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
 
   // Get system status for mock mode detection
   const { systemStatus } = useSystemStatus();
@@ -371,12 +379,27 @@ function LiveAlertsPage() {
               ) : (
                 filteredAlerts.map((alert) => (
                   <tr key={alert.id}>
-                    <td>{alert.id}</td>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                        <span style={{ fontFamily: "monospace", fontSize: "0.75rem" }}>{alert.id}</span>
+                        <button
+                          onClick={() => copyAlertId(alert.id)}
+                          title="Copy alert ID to paste in chatbot"
+                          style={{
+                            background: "none", border: "none", cursor: "pointer", padding: "2px 4px",
+                            borderRadius: "4px", color: copiedId === alert.id ? "#4ade80" : "#6b7280",
+                            fontSize: "0.7rem", transition: "color 0.2s",
+                          }}
+                        >
+                          {copiedId === alert.id ? "✓ copied" : "⧉"}
+                        </button>
+                      </div>
+                    </td>
                     <td>{alert.attack_type || "Unknown"}</td>
                     <td className="ids-capitalize">{alert.severity}</td>
                     <td>
                       {alert.timestamp
-                        ? new Date(alert.timestamp).toLocaleString()
+                        ? formatPKT(alert.timestamp)
                         : "—"}
                     </td>
                   </tr>
@@ -408,7 +431,18 @@ function LiveAlertsPage() {
                     <span
                       className={`ids-alert-dot ids-alert-dot--${alert.severity}`}
                     />
-                    <span>{alert.id}</span>
+                    <span style={{ fontFamily: "monospace", fontSize: "0.75rem" }}>{alert.id}</span>
+                    <button
+                      onClick={() => copyAlertId(alert.id)}
+                      title="Copy alert ID"
+                      style={{
+                        background: "none", border: "none", cursor: "pointer", padding: "2px 5px",
+                        borderRadius: "4px", color: copiedId === alert.id ? "#4ade80" : "#6b7280",
+                        fontSize: "0.7rem",
+                      }}
+                    >
+                      {copiedId === alert.id ? "✓" : "⧉"}
+                    </button>
                   </div>
                   <span
                     className={`ids-severity-pill ids-severity-${alert.severity}`}
@@ -431,7 +465,7 @@ function LiveAlertsPage() {
                     <div className="ids-alert-card-label">Timestamp</div>
                     <div className="ids-alert-card-value">
                       {alert.timestamp
-                        ? new Date(alert.timestamp).toLocaleString()
+                        ? formatPKT(alert.timestamp)
                         : "—"}
                     </div>
                   </div>

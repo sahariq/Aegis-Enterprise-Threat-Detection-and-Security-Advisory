@@ -13,15 +13,16 @@ import {
 } from "lucide-react";
 import aegisLogo from "../../assets/aegis-logo.png";
 import { useAuth } from "../../context/AuthContext";
+import { FloatingChat } from "../chat/FloatingChat";
 import "../../index.css";
 
 const NAV_ITEMS = [
-  { key: "dashboard", label: "Dashboard", path: "/dashboard", Icon: LayoutDashboard },
-  { key: "ml-detection", label: "ML Detection", path: "/ml-detection", Icon: Activity },
-  { key: "ids", label: "IDS Alerts", path: "/ids", Icon: ShieldAlert },
-  { key: "pentesting", label: "Pentesting", path: "/pentest", Icon: Shield },
-  { key: "chatbot", label: "Security Assistant", path: "/chatbot", Icon: Bot },
-  { key: "settings", label: "Settings", path: "/settings", Icon: Settings },
+  { key: "dashboard",    label: "Dashboard",          path: "/dashboard",    Icon: LayoutDashboard },
+  { key: "ml-detection", label: "ML Detection",       path: "/ml-detection", Icon: Activity },
+  { key: "ids",          label: "IDS Alerts",         path: "/ids",          Icon: ShieldAlert },
+  { key: "pentesting",   label: "Pentesting",         path: "/pentest",      Icon: Shield },
+  { key: "chatbot",      label: "Security Assistant", path: "/chatbot",      Icon: Bot },
+  { key: "settings",     label: "Settings",           path: "/settings",     Icon: Settings },
 ];
 
 function AppShell({ children }) {
@@ -149,6 +150,7 @@ function AppShell({ children }) {
       </aside>
 
       <main className="aegis-main">{children}</main>
+      <FloatingChat />
     </div>
   );
 }

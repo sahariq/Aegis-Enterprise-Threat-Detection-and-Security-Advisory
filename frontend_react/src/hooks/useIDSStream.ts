@@ -418,14 +418,14 @@ export function useIDSStream(options?: UseIDSStreamOptions) {
   const [lastStreamEventAt, setLastStreamEventAt] = useState(0);
   const [clockNow, setClockNow] = useState(Date.now());
   const [trafficSeries, setTrafficSeries] = useState<TrafficPoint[]>([]);
-  const [isPaused, setPaused] = useState(false);
+  const [isPaused, setPaused] = useState(true);
   const [pausedPendingCount, setPausedPendingCount] = useState(0);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
   const queueRef = useRef<StreamAlert[]>([]);
-  const isPausedRef = useRef(false);
+  const isPausedRef = useRef(true);
   const pendingSessionPacketsRef = useRef(0);
   const pendingDroppedRef = useRef(0);
   const pendingLastEventAtRef = useRef(0);

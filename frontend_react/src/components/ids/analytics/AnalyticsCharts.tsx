@@ -76,7 +76,7 @@ export const AnalyticsCharts: React.FC<AnalyticsChartsProps> = ({
               dataKey="timestamp"
               stroke="#9fb3d9"
               tick={{ fontSize: 12 }}
-              tickFormatter={(value) => new Date(value).toLocaleTimeString()}
+              tickFormatter={(value) => new Date(value).toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi' })}
             />
             <YAxis stroke="#9fb3d9" tick={{ fontSize: 12 }} />
             <Tooltip

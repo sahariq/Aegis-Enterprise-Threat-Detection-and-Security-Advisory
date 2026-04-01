@@ -11,9 +11,14 @@ from datetime import datetime
 
 # LangChain imports
 from langchain_openai import ChatOpenAI
-from langchain.agents import AgentExecutor
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.messages import BaseMessage, HumanMessage, AssistantMessage
+try:
+    from langchain_core.messages import BaseMessage, HumanMessage, AssistantMessage
+except Exception:
+    # Provide minimal placeholders when langchain_core message classes are unavailable
+    class BaseMessage: pass
+    class HumanMessage(BaseMessage): pass
+    class AssistantMessage(BaseMessage): pass
 from langchain_core.tools import tool
 
 # Local imports
@@ -74,7 +79,13 @@ Tone: Professional, highly technical, and focused on risk reduction."""
         ])
         
         agent = create_openai_functions_agent(self.llm, tools, prompt)
-        return AgentExecutor(agent=agent, tools=tools, verbose=True)
+        try:
+            from langchain.agents import AgentExecutor
+            return AgentExecutor(agent=agent, tools=tools, verbose=True)
+        except Exception:
+            # AgentExecutor API not available in this langchain version — disable agent and fallback
+            logger.warning("AgentExecutor not available in this LangChain version; running in mock mode.")
+            return None
 
     def _get_tools(self) -> List[Any]:
         

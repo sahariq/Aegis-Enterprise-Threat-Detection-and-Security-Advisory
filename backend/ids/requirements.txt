@@ -61,3 +61,10 @@ uvloop==0.21.0
 watchfiles==1.1.0
 websockets==15.0.1
 xgboost==3.0.5
+langchain-core
+langchain-openai
+openai
+chromadb>=0.4.22
+sentence-transformers>=2.2.2
+tiktoken>=0.5.2
+aiohttp>=3.8.0

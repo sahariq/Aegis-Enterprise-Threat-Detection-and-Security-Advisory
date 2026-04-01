@@ -25,6 +25,7 @@ import ThreatsDetectedCard from "../components/charts/ThreatsDetectedCard";
 import { StatCard, StatusPill, SeverityBadge, PageHeader } from "../components/common";
 import { useMockAwareMetrics } from "../components/dashboard/MockAwareMetrics.tsx";
 import { checkHealth, fetchLiveDetections, getPentestHistory, runPentest } from "../api/aegisClient";
+import { useLiveDetectionContext } from "../context/LiveDetectionContext";
 import { useAlertTimeSeries } from "../state/AlertTimeSeriesContext";
 import { formatDetectionRate } from "../utils/metricsFormat.ts";
 
@@ -41,6 +42,12 @@ function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Live detection counts from global context (same data as ML Detection page)
+  const { detections: liveDetections } = useLiveDetectionContext();
+  const liveTotal = liveDetections.length;
+  const liveThreats = liveDetections.filter(d => d.label === 'ATTACK').length;
+  const liveDetectionRate = liveTotal > 0 ? ((liveThreats / liveTotal) * 100).toFixed(1) + '%' : null;
 
   // Use mock-aware metrics
   const { metrics: displayMetrics, loading: metricsLoading, isMockMode } = useMockAwareMetrics(metrics, loading);
@@ -74,38 +81,43 @@ function DashboardPage() {
     inputsSummary: "50 active alerts · 3 exposed services · 2 high-severity findings",
   });
 
-  // Calculate top attacks from metrics attack_counts
+  // Benign labels to exclude from "Top Attack Types"
+  const BENIGN_LABELS = new Set(['benign', 'nondoh', 'benign-doh', 'benign_doh', 'normal']);
+
+  // Calculate top attacks from live detections — attacks only
   const topAttacks = useMemo(() => {
-    const attackCounts = displayMetrics?.attack_counts;
-    if (!attackCounts || typeof attackCounts !== "object") {
-      return [];
-    }
+    const attackCounts = {};
+    liveDetections.forEach(d => {
+      const type = (d.attack_type || d.label || '').trim();
+      if (!type || BENIGN_LABELS.has(type.toLowerCase())) return;
+      if (d.label === 'BENIGN') return;
+      attackCounts[type] = (attackCounts[type] || 0) + 1;
+    });
 
-    const entries = Object.entries(attackCounts).filter(([, count]) => Number(count) > 0);
-    const total = entries.reduce((sum, [, count]) => sum + Number(count), 0);
-
+    const entries = Object.entries(attackCounts).filter(([, count]) => count > 0);
+    const total = entries.reduce((sum, [, count]) => sum + count, 0);
     if (total === 0) return [];
 
     return entries
       .map(([name, count]) => ({
         name: name.replace(/_/g, ' '),
-        percentage: Math.round((Number(count) / total) * 100),
-        count: Number(count)
+        percentage: Math.round((count / total) * 100),
+        count,
       }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 3);
-  }, [displayMetrics]);
+  }, [liveDetections]);
 
   const loadDashboardData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
 
-      // Fetch REAL detections from trained ML models (50 samples for faster load)
-      const liveDetections = await fetchLiveDetections(50);
+      // Fetch REAL detections from trained ML models (50 samples for chart/attack types)
+      const liveDetectionsData = await fetchLiveDetections(50);
 
       // Transform to alerts format
-      const transformedAlerts = liveDetections.detections.map(det => ({
+      const transformedAlerts = liveDetectionsData.detections.map(det => ({
         id: det.id,
         timestamp: det.timestamp,
         attack_type: det.attack_type || det.model_type || "Unknown",
@@ -139,10 +151,6 @@ function DashboardPage() {
       }, {});
 
       setMetrics({
-        total_alerts: totalDetections,
-        attacks_detected: attacks,
-        benign_classified: benign,
-        detection_rate: totalDetections > 0 ? attacks / totalDetections : 0,
         severity_counts: severityCounts,
         attack_counts: attackTypeCounts,
       });
@@ -326,35 +334,28 @@ function DashboardPage() {
 
       <section className="aegis-dash-top-row">
         <StatCard
-          label="Active Alerts"
-          value={displayMetrics?.total_alerts}
-          loading={metricsLoading}
-          delta="+12.4%"
-          trend="up"
-          Icon={Shield}
-        />
-        <StatCard
-          label={`Total Detections${isMockMode ? ' (mock)' : ''}`}
-          value={displayMetrics?.total_detections}
-          loading={metricsLoading}
-          delta="+17.9%"
-          trend="up"
+          label="Total Detections"
+          value={liveTotal > 0 ? liveTotal : undefined}
+          loading={liveTotal === 0 && loading}
           Icon={Activity}
         />
         <StatCard
-          label="Avg. Response Time"
-          value="2.3s"
-          delta="-12.4%"
-          trend="down"
-          Icon={Clock3}
+          label="Threats Detected"
+          value={liveTotal > 0 ? liveThreats : undefined}
+          loading={liveTotal === 0 && loading}
+          Icon={Shield}
         />
         <StatCard
-          label={`Detection Rate${isMockMode ? ' (mock)' : ''}`}
-          value={displayMetrics?.detection_rate != null ? formatDetectionRate(displayMetrics.detection_rate) : undefined}
-          loading={metricsLoading}
-          delta="+5.7%"
-          trend="up"
+          label="Detection Rate"
+          value={liveDetectionRate}
+          loading={liveTotal === 0 && loading}
           Icon={Lightbulb}
+        />
+        <StatCard
+          label="Model Health"
+          value={modelHealth.f1Score > 0 ? modelHealth.f1Score.toFixed(2) : undefined}
+          loading={loading}
+          Icon={BrainCircuit}
         />
       </section>
 

@@ -5,7 +5,7 @@ import { LivePulseHeader } from "../components/ids/LivePulseHeader";
 import { MitigationAudit, type MitigationAuditAction } from "../components/ids/MitigationAudit";
 import { TrafficVisualizer } from "../components/ids/TrafficVisualizer";
 import { XAIInspector } from "../components/ids/XAIInspector";
-import { useIDSStream } from "../hooks/useIDSStream";
+import { useIDSStreamContext } from "../context/IDSStreamContext";
 
 const BLOCK_IP_ENDPOINT = import.meta.env.VITE_IDS_BLOCK_IP_ENDPOINT || "/api/ids/actions/block-ip";
 const FALSE_POSITIVE_ENDPOINT =
@@ -30,16 +30,27 @@ const IDSPage: React.FC = () => {
     droppedCount,
     sessionPacketsAnalyzed,
     streamProcessing,
-  } = useIDSStream({
-    maxAlerts: ALERT_BUFFER_CAP,
-    minAnomalyScore: MIN_ANOMALY_SCORE,
-  });
+  } = useIDSStreamContext();
 
   const [selectedId, setSelectedId] = useState<string>("");
   const [actionPending, setActionPending] = useState<"block" | "false-positive" | null>(null);
   const [actionStatus, setActionStatus] = useState<string>("");
   const [auditActions, setAuditActions] = useState<MitigationAuditAction[]>([]);
   const [sessionMitigationCount, setSessionMitigationCount] = useState(0);
+  const [xaiData, setXaiData] = useState<Record<string, any>>({});
+
+  // Fetch SHAP/LIME explainability when an alert is selected
+  useEffect(() => {
+    if (!selectedId || xaiData[selectedId]) return;
+    fetch(`/api/explainability/${selectedId}`)
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (data?.feature_importance) {
+          setXaiData(prev => ({ ...prev, [selectedId]: data }));
+        }
+      })
+      .catch(() => {});
+  }, [selectedId]);
 
   useEffect(() => {
     if (alerts.length === 0) {
@@ -52,7 +63,18 @@ const IDSPage: React.FC = () => {
     }
   }, [alerts, selectedId]);
 
-  const selectedAlert = useMemo(() => alerts.find((a) => a.id === selectedId), [alerts, selectedId]);
+  const selectedAlert = useMemo(() => {
+    const alert = alerts.find((a) => a.id === selectedId);
+    if (!alert) return undefined;
+    const xai = xaiData[selectedId];
+    if (!xai?.feature_importance) return alert;
+    // Merge SHAP feature importance into topFeatures
+    const topFeatures = Object.entries(xai.feature_importance as Record<string, number>)
+      .map(([name, contribution]) => ({ name, contribution }))
+      .sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution))
+      .slice(0, 5);
+    return { ...alert, topFeatures };
+  }, [alerts, selectedId, xaiData]);
 
   const pulseTimes = useMemo(
     () => alerts.filter((alert) => SYNC_ATTACK_MATCH.test(alert.attackTypeResolved)).map((alert) => alert.timestamp),
