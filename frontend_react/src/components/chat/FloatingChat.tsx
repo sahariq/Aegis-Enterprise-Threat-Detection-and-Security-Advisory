@@ -30,6 +30,20 @@ export function FloatingChat() {
     }
   }, [open, sessionId]);
 
+  // Listen for custom event to open chat and pre-fill/send message
+  useEffect(() => {
+    const handleOpenChat = (e: CustomEvent<{ message: string }>) => {
+      setOpen(true);
+      if (e.detail?.message) {
+        // Pre-fill input and focus it
+        setInput(e.detail.message);
+        setTimeout(() => inputRef.current?.focus(), 100);
+      }
+    };
+    window.addEventListener('open-floating-chat', handleOpenChat as EventListener);
+    return () => window.removeEventListener('open-floating-chat', handleOpenChat as EventListener);
+  }, []);
+
   const send = async () => {
     if (!input.trim() || loading) return;
     const text = input.trim();

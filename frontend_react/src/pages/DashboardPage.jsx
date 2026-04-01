@@ -705,20 +705,30 @@ function DashboardPage() {
 
         <div className="aegis-dash-right-col">
           <div className="aegis-card aegis-advisory-card">
-            <div className="aegis-advisory-tag">Configuration · TLS</div>
+            <div className="aegis-advisory-tag">
+              {liveThreats > 0 ? `Live · ${liveThreats} Threats` : 'System · Status'}
+            </div>
             <div className="aegis-advisory-header">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <MessageSquare size={32} strokeWidth={2} color="#f97316" />
+                <MessageSquare size={32} strokeWidth={2} color={liveThreats > 0 ? '#f97316' : '#4ade80'} />
               </div>
               <div>
                 <h2 className="aegis-advisory-title">Advisory Insights</h2>
                 <p className="aegis-advisory-subtitle">
-                  TLS version mismatch between edge and core clusters. Update
-                  cipher suite to enforce TLS 1.3.
+                  {liveThreats > 0
+                    ? `${liveThreats} active threat${liveThreats > 1 ? 's' : ''} detected out of ${liveTotal} total detections. Start the live stream on ML Detection for real-time analysis.`
+                    : liveTotal > 0
+                    ? `${liveTotal} detections processed — no active threats detected. System is operating normally.`
+                    : 'Start the live stream on the ML Detection page to begin real-time threat monitoring.'}
                 </p>
               </div>
             </div>
-            <button className="aegis-advisory-btn">View in Advisor</button>
+            <button
+              className="aegis-advisory-btn"
+              onClick={() => window.location.href = '/chatbot'}
+            >
+              Ask Security Advisor
+            </button>
           </div>
         </div>
       </section>

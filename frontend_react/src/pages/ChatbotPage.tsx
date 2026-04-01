@@ -169,7 +169,8 @@ function ChatbotPage() {
       "threat_analysis": "Analyze the latest threats from my IDS logs",
       "incident_response": "Provide incident response steps for a suspected breach",
       "compliance_check": "Check my current setup against NIST CSF compliance",
-      "vulnerability_scan": "Recommend vulnerability scanning procedures"
+      "vulnerability_scan": "Recommend vulnerability scanning procedures",
+      "pentest_analysis": "Analyze my latest pentest scan results"
     };
 
     setInputText(actionMessages[action]);

@@ -182,9 +182,8 @@ class PentestIntegrator:
     async def get_recent_results(self, limit: int = 5) -> List[Dict[str, Any]]:
         """Get most recent pentest results (compatible with app.py)"""
         if self.use_direct and self._last_scan:
-            # Return results from last scan
-            scan_result = self._last_scan.get("result", {})
-            return [scan_result] if scan_result else []
+            # Return full scan object so advisor can extract target, vulnerabilities, etc.
+            return [self._last_scan]
         
         # Try to get from history via API
         try:

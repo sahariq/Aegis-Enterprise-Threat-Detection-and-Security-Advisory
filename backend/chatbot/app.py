@@ -499,26 +499,50 @@ async def process_security_query(query: SecurityQuery):
 
     if alert_id_match:
         candidate_id = alert_id_match.group(1)
-        # 1. Check local store
-        found_alert = alert_store.get(candidate_id)
-        if not found_alert:
-            # 2. Try /api/detection/live — scan recent detections for matching ID
+        # 0. Check if it's a pentest scan
+        if candidate_id.startswith("scan-"):
             try:
                 import httpx
                 async with httpx.AsyncClient(timeout=3) as client:
-                    # Try larger limit to find older alerts
-                    r = await client.get("http://localhost:8000/api/detection/live?limit=500")
+                    r = await client.get(f"http://localhost:8000/api/pentest/results/{candidate_id}")
                     if r.status_code == 200:
-                        data = r.json()
-                        dets = data.get("detections", data) if isinstance(data, dict) else data
-                        # Cache all of them while we're at it
-                        for d in dets:
-                            did = d.get("id")
-                            if did and did not in alert_store:
-                                alert_store[did] = d
-                        found_alert = alert_store.get(candidate_id)
+                        scan_data = r.json()
+                        target = scan_data.get("target", "unknown")
+                        status = scan_data.get("status", "unknown")
+                        hosts = scan_data.get("result", {}).get("hosts", [])
+                        ports_info = []
+                        total_vulns = 0
+                        for h in hosts:
+                            for p in h.get("ports", []):
+                                ports_info.append(f"{p.get('port')}/{p.get('protocol')} ({p.get('service')})")
+                                total_vulns += len(p.get("vulnerabilities", []))
+                        
+                        ports_str = ", ".join(ports_info) if ports_info else "No open ports"
+                        alert_data_str = f"[PENTEST SCAN: {candidate_id}] Target: {target} | Status: {status} | Open Ports: {ports_str} | Vulnerabilities: {total_vulns}."
             except Exception as e:
-                logger.warning(f"Detection lookup failed: {e}")
+                logger.warning(f"Pentest lookup failed: {e}")
+        
+        # 1. Check local store (if not handled above)
+        if not alert_data_str:
+            found_alert = alert_store.get(candidate_id)
+            if not found_alert:
+                # 2. Try /api/detection/live — scan recent detections for matching ID
+                try:
+                    import httpx
+                    async with httpx.AsyncClient(timeout=3) as client:
+                        # Try larger limit to find older alerts
+                        r = await client.get("http://localhost:8000/api/detection/live?limit=500")
+                        if r.status_code == 200:
+                            data = r.json()
+                            dets = data.get("detections", data) if isinstance(data, dict) else data
+                            # Cache all of them while we're at it
+                            for d in dets:
+                                did = d.get("id")
+                                if did and did not in alert_store:
+                                    alert_store[did] = d
+                            found_alert = alert_store.get(candidate_id)
+                except Exception as e:
+                    logger.warning(f"Detection lookup failed: {e}")
         if not found_alert:
             # 3. Fallback: try /api/alerts/{id}
             try:
@@ -727,6 +751,35 @@ async def integrate_ids_alerts(session_id: str):
         "message": "IDS alerts integrated",
         "alert_count": len(alerts),
         "alerts": alerts[:3],  # Return only first 3 to avoid large response
+        "analysis": analysis_dict
+    }
+
+@app.get("/api/chatbot/sessions/{session_id}/integrate/pentest")
+async def integrate_pentest_scans(session_id: str):
+    """Integrate recent Pentest scans into chat session"""
+    if session_id not in chat_sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    try:
+        scans = await pentest_integrator.get_recent_results(limit=3)
+    except Exception as e:
+        logger.error(f"Pentest integration error: {e}")
+        scans = []
+    
+    if not scans:
+        return {"message": "No recent Pentest scans found", "scans": [], "analysis": None}
+    
+    try:
+        analysis = await advisor.analyze_pentest_results(scans)
+        analysis_dict = analysis.dict() if hasattr(analysis, 'dict') else {"summary": "Analysis complete"}
+    except Exception as e:
+        logger.error(f"Pentest analysis error: {e}")
+        analysis_dict = {"summary": f"Analysis error: {str(e)}"}
+    
+    return {
+        "message": "Pentest scans integrated",
+        "scan_count": len(scans),
+        "scans": scans[:3],
         "analysis": analysis_dict
     }
 
