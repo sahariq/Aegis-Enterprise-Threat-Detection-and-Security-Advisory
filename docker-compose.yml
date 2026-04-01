@@ -140,9 +140,10 @@ services:
       dockerfile: Dockerfile
     image: aegis-nmap-scanner
     container_name: aegis-nmap-scanner-builder
-    restart: "no"
+    restart: "unless-stopped"
     networks:
       - aegis-network
+    entrypoint: [""]
     command: ["sleep", "infinity"]
 
 # ==============================================================================
