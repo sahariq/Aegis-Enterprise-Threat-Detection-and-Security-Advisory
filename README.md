@@ -390,13 +390,4 @@ The chatbot supports multiple providers through `backend/chatbot/advisor.py`. To
 
 MIT License. See `LICENSE` for details.
 
----
 
-## Authors
-
-Sahar — Module 3 (Security Advisory Chatbot)
-Areej Zeb — Module 1 (IDS), Module 2 (Pentest Scanner), System Integration
-
-Supervisor: Dr. Sana Aurangzeb
-National University of Computer and Emerging Sciences, Islamabad
-2025–2026
