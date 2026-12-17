@@ -286,3 +286,7 @@ python -m backend.ids.data_pipeline.pipeline --dataset cicids2017
 ---
 
 **Ready to process your datasets! 🚀**
+
+## Note on processed data
+
+The processed `.csv` / `.parquet` files are no longer committed (they were ~370 MB). Regenerate them with `scripts/preprocess_all.sh`. Only `metadata.json` files are tracked.

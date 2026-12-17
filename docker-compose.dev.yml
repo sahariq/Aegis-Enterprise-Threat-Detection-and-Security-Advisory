@@ -70,11 +70,6 @@ services:
     volumes:
       # Mount source code for hot-reload
       - ./backend:/app/backend
-      - ./aegis_alert_adapter.py:/app/aegis_alert_adapter.py
-      - ./aegis_alert_bridge.py:/app/aegis_alert_bridge.py
-      - ./aegis_alert_stream.py:/app/aegis_alert_stream.py
-      - ./alert_stream.py:/app/alert_stream.py
-      - ./alert_stream_config.py:/app/alert_stream_config.py
       # Mount artifacts and datasets
       - ./artifacts:/app/artifacts
       - ./seed:/app/seed

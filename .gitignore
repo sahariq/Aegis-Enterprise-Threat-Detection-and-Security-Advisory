@@ -49,11 +49,11 @@ venv.bak/
 # Testing & Coverage
 # ------------------------------------------------------------------------------
 
-!datasets/index.yamlhtmlcov/
+htmlcov/
 
 .tox/
 
-# Streamlit.nox/
+.nox/
 
 .streamlit/secrets.toml.coverage
 
@@ -191,8 +191,9 @@ processed/
 # Keep dataset index and processed datasets
 !datasets/index.yaml
 !datasets/processed/
-!datasets/processed/**
+!datasets/processed/**/metadata.json
 datasets/processed/**/*.csv
+datasets/processed/**/*.parquet
 
 # Logs
 # ------------------------------------------------------------------------------
@@ -214,7 +215,6 @@ temp/
 
 # Docker
 # ------------------------------------------------------------------------------
-.dockerignore
 docker-compose.override.yml
 
 # Database
@@ -241,3 +241,8 @@ site/
 # Chatbot
 # ------------------------------------------------------------------------------
 backend/chatbot/vector_db/
+
+# Local artefacts that must not be committed
+artifacts/pip_downloads/
+*.zip
+archive/
