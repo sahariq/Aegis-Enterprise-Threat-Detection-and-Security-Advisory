@@ -246,3 +246,7 @@ backend/chatbot/vector_db/
 artifacts/pip_downloads/
 *.zip
 archive/
+
+# Vite cache
+.vite/
+.kiro/
