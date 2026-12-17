@@ -290,11 +290,11 @@ python -m backend.ids.data_pipeline.pipeline --dataset cicids2017
 ## Getting the processed data
 
 The processed `.csv` / `.parquet` files (~370 MB) are not committed. Download them from the
-[`data-v1` release](https://github.com/Areej-zeb/Aegis-Enterprise-Threat-Detection-and-Security-Advisory/releases/tag/data-v1):
+[`data-v1` release](https://github.com/sahariq/Aegis-Enterprise-Threat-Detection-and-Security-Advisory/releases/tag/data-v1):
 
 ```bash
 # from the repo root
-curl -LO https://github.com/Areej-zeb/Aegis-Enterprise-Threat-Detection-and-Security-Advisory/releases/download/data-v1/aegis-data-v1.zip
+curl -LO https://github.com/sahariq/Aegis-Enterprise-Threat-Detection-and-Security-Advisory/releases/download/data-v1/aegis-data-v1.zip
 unzip aegis-data-v1.zip -d datasets/      # creates datasets/processed/ (+ chatbot.zip)
 ```
 
