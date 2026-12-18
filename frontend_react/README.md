@@ -1,48 +1,13 @@
 # Aegis Dashboard
 
-A modern, responsive security dashboard for the Aegis Intrusion Detection System (IDS). Built with React, Vite, and Recharts, featuring a dark SaaS aesthetic optimized for real-time threat monitoring.
+The web interface of Aegis, built with React and Vite. It is drawn like a nautical chart, with day and night colours; [DESIGN.md](DESIGN.md) has the rules.
 
-## Features
-
-### 🔐 Authentication
-- **Accounts**: Sign-up and login handled by the Aegis backend
-- **Sessions**: 7-day HttpOnly cookie, never readable by page scripts
-- **Protected Routes**: Dashboard access requires valid authentication
-- **User Management**: Logout functionality and session handling
-
-### 🎯 Core Functionality
-- **Real-time Threat Detection**: Live monitoring of 5 SME-critical cyberattacks
-  - SYN Flood
-  - ARP-based MITM
-  - Brute-force login attempts
-  - DNS exfiltration
-  - Application-layer (L7) anomalies
-- **Live Alerts Feed**: Auto-refreshing alert stream with filtering and search
-- **IDS Analytics**: Multi-tab interface with Overview, Live Alerts, Explainability, Analytics, and Threat Intel
-- **Interactive Dashboards**: KPI cards, threat charts, and distribution visualizations
-- **Settings Management**: Comprehensive configuration for alerts, notifications, and integrations
-
-### 📱 Responsive Design
-- **Desktop (≥1440px)**: Full-featured table views with detailed columns
-- **Tablet (1024px)**: Optimized 2-column layouts with wrapped controls
-- **Mobile (≤768px)**: Touch-friendly card views replacing tables
-- **Small Mobile (≤480px)**: Compact layouts with optimized spacing
-- **Mobile Menu**: Slide-out sidebar with backdrop overlay and escape key support
-
-### 🎨 UI/UX Highlights
-- Dark SaaS aesthetic with neon accents (purple, cyan, emerald)
-- Smooth animations and transitions
-- Responsive severity badges with color coding
-- Interactive charts with hover states
-- Mobile-optimized card views for alerts
-- No horizontal scroll at any breakpoint
 
 ## Tech Stack
 
 - **React 18** - UI framework
 - **Vite** - Build tool with HMR
-- **Recharts** - Data visualization
-- **Lucide React** - Icon library
+- **Sofia Sans** - Typeface, served with the app
 - **React Router** - Client-side routing
 - **TypeScript** - Type safety (partial)
 - **CSS3** - Custom styling with media queries
@@ -112,16 +77,6 @@ aegis-dashboard/
 - **Assistant:** saved chats; the Ask panel opens the same chat on any page
 - **Settings:** colours, clock, time zone, account and server status
 
-## Responsive Breakpoints
-
-| Breakpoint | Width | Layout Changes |
-|------------|-------|----------------|
-| Desktop XL | ≥1440px | Full multi-column layouts, wide tables |
-| Desktop | 1200-1439px | Slightly condensed layouts |
-| Tablet | 992-1199px | 2-column grids, wrapped controls |
-| Tablet SM | 768-991px | Single column, stacked elements |
-| Mobile | 481-768px | Card views, full-width buttons, mobile menu |
-| Mobile SM | ≤480px | Compact spacing, smaller fonts |
 
 ## Development
 
