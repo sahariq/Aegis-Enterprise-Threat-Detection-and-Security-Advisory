@@ -1,6 +1,5 @@
 /**
- * ChatContext — persists chat sessions across navigation.
- * Supports multiple chats, new chat, delete chat.
+ * ChatContext keeps saved chats across navigation: several chats, new, switch, delete.
  */
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 
@@ -10,6 +9,9 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   suggestions?: string[];
+  threatLevel?: string;
+  references?: string[];
+  failed?: boolean;
 }
 
 export interface ChatSession {
@@ -23,27 +25,13 @@ export interface ChatSession {
 const STORAGE_KEY = 'aegis_chat_sessions';
 const ACTIVE_KEY  = 'aegis_chat_active';
 
-const WELCOME: ChatMessage = {
-  id: 'welcome',
-  type: 'bot',
-  content: "Hello! I'm Aegis Security Assistant. I can help you with:\n• Threat analysis\n• Security best practices\n• Incident response guidance\n• Compliance recommendations\n\nWhat security concern can I help you with today?",
-  timestamp: new Date().toISOString(),
-  suggestions: ['DDoS protection', 'Brute force prevention', 'Incident response', 'Compliance checklist'],
-};
-
 function genId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
 function newSession(): ChatSession {
-  return {
-    id: genId(),
-    sessionId: null,
-    title: 'New Chat',
-    messages: [{ ...WELCOME, timestamp: new Date().toISOString() }],
-    createdAt: new Date().toISOString(),
-  };
+  return { id: genId(), sessionId: null, title: 'New chat', messages: [], createdAt: new Date().toISOString() };
 }
 
 function load(): ChatSession[] {
@@ -51,9 +39,13 @@ function load(): ChatSession[] {
     const s = localStorage.getItem(STORAGE_KEY);
     if (!s) return [];
     const parsed = JSON.parse(s);
-    // Validate it's an array of sessions
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(s => s && typeof s.id === 'string');
+    return parsed
+      .filter(item => item && typeof item.id === 'string')
+      .map(item => ({
+        ...item,
+        messages: Array.isArray(item.messages) ? item.messages.filter((m: ChatMessage) => m && m.id !== 'welcome') : [],
+      }));
   } catch { return []; }
 }
 
@@ -61,14 +53,19 @@ function save(sessions: ChatSession[]) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); } catch {}
 }
 
+type MessagesUpdate = ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[]);
+
 interface ChatContextType {
   sessions: ChatSession[];
   activeId: string;
   active: ChatSession;
   messages: ChatMessage[];
   sessionId: string | null;
-  setMessages: (msgs: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => void;
+  setMessages: (msgs: MessagesUpdate) => void;
   setSessionId: (id: string) => void;
+  /** Changes one chat by id, so a late answer never lands in the chat now on screen. */
+  updateChat: (chatId: string, updater: (messages: ChatMessage[]) => ChatMessage[]) => void;
+  setSessionIdFor: (chatId: string, sessionId: string) => void;
   newChat: () => void;
   deleteChat: (id: string) => void;
   switchChat: (id: string) => void;
@@ -78,41 +75,38 @@ interface ChatContextType {
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
-  const [sessions, setSessions] = useState<ChatSession[]>(() => {
+  const [initial] = useState(() => {
     const loaded = load();
-    return loaded.length ? loaded : [newSession()];
-  });
-
-  const [activeId, setActiveId] = useState<string>(() => {
+    const list = loaded.length ? loaded : [newSession()];
     const stored = localStorage.getItem(ACTIVE_KEY);
-    const loaded = load();
-    if (stored && loaded.find(s => s.id === stored)) return stored;
-    return loaded[0]?.id ?? newSession().id;
+    return { list, activeId: list.find(s => s.id === stored)?.id ?? list[0].id };
   });
+  const [sessions, setSessions] = useState<ChatSession[]>(initial.list);
+  const [activeId, setActiveId] = useState<string>(initial.activeId);
 
-  // Persist on change
   useEffect(() => { save(sessions); }, [sessions]);
   useEffect(() => { localStorage.setItem(ACTIVE_KEY, activeId); }, [activeId]);
 
   const active = sessions.find(s => s.id === activeId) ?? sessions[0];
 
-  const updateActive = useCallback((updater: (s: ChatSession) => ChatSession) => {
-    setSessions(prev => prev.map(s => s.id === activeId ? updater(s) : s));
-  }, [activeId]);
+  const updateChat = useCallback((chatId: string, updater: (messages: ChatMessage[]) => ChatMessage[]) => {
+    setSessions(prev => prev.map(s => {
+      if (s.id !== chatId) return s;
+      const messages = updater(s.messages).slice(-100);
+      const firstUser = messages.find(m => m.type === 'user');
+      return { ...s, messages, title: firstUser ? firstUser.content.slice(0, 40) : s.title };
+    }));
+  }, []);
 
-  const setMessages = useCallback((msgs: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => {
-    updateActive(s => {
-      const next = typeof msgs === 'function' ? msgs(s.messages) : msgs;
-      // Auto-title from first user message
-      const firstUser = next.find(m => m.type === 'user');
-      const title = firstUser ? firstUser.content.slice(0, 40) : s.title;
-      return { ...s, messages: next.slice(-100), title };
-    });
-  }, [updateActive]);
+  const setSessionIdFor = useCallback((chatId: string, sessionId: string) => {
+    setSessions(prev => prev.map(s => s.id === chatId ? { ...s, sessionId } : s));
+  }, []);
 
-  const setSessionId = useCallback((id: string) => {
-    updateActive(s => ({ ...s, sessionId: id }));
-  }, [updateActive]);
+  const setMessages = useCallback((msgs: MessagesUpdate) => {
+    updateChat(activeId, prev => typeof msgs === 'function' ? msgs(prev) : msgs);
+  }, [activeId, updateChat]);
+
+  const setSessionId = useCallback((id: string) => setSessionIdFor(activeId, id), [activeId, setSessionIdFor]);
 
   const newChat = useCallback(() => {
     const s = newSession();
@@ -136,15 +130,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const switchChat = useCallback((id: string) => setActiveId(id), []);
 
   const clearChat = useCallback(() => {
-    updateActive(s => ({ ...s, messages: [{ ...WELCOME, timestamp: new Date().toISOString() }], sessionId: null, title: 'New Chat' }));
-  }, [updateActive]);
+    setSessions(prev => prev.map(s => s.id === activeId ? { ...s, messages: [], sessionId: null, title: 'New chat' } : s));
+  }, [activeId]);
 
   return (
     <ChatContext.Provider value={{
       sessions, activeId, active,
-      messages: active?.messages ?? [WELCOME],
+      messages: active?.messages ?? [],
       sessionId: active?.sessionId ?? null,
-      setMessages, setSessionId,
+      setMessages, setSessionId, updateChat, setSessionIdFor,
       newChat, deleteChat, switchChat, clearChat,
     }}>
       {children}

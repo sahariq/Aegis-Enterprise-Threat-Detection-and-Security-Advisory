@@ -7,9 +7,9 @@ const backend = process.env.VITE_PROXY_TARGET || "http://localhost:8000";
 export default defineConfig({
   plugins: [react()],
   server: {
+    // Without changeOrigin the server sees the browser host, which it compares with the Origin header.
     proxy: {
-      "/api": { target: backend, changeOrigin: true },
-      // Keeps the browser host, which the server compares with the Origin header.
+      "/api": { target: backend },
       "/ws": { target: backend, ws: true },
     },
   },
