@@ -106,7 +106,7 @@ class MITREAttackLoader:
         async with aiohttp.ClientSession() as session:
             async with session.get(cls.MITRE_URL) as resp:
                 resp.raise_for_status()
-                return await resp.json()
+                return await resp.json(content_type=None)  # GitHub serves it as text/plain
 
     @classmethod
     def parse_techniques(cls, mitre_data: Dict) -> List[Dict]:
