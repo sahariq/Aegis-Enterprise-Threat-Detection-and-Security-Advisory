@@ -2,9 +2,7 @@
 // API client for real-time ML detection endpoints
 
 import { wsUrl } from "../utils/wsUrl";
-
-// Same-origin: nginx (Docker) or the Vite dev server forwards to the backend.
-const API_BASE_URL = "";
+import { getJson } from "./http";
 
 export interface Detection {
   id: string;
@@ -19,8 +17,7 @@ export interface Detection {
   phase: string;
   score: number;
   label: "BENIGN" | "ATTACK";
-  raw_label: string;
-  true_label: string;
+  confidence: number;
   model_type: string;
 }
 
@@ -49,91 +46,14 @@ export interface LiveDetectionsResponse {
   timestamp: string;
 }
 
-export interface ModelInfo {
-  type: string;
-  classes: string[];
-  num_classes: number;
+export function fetchLiveDetections(count: number = 10, attackType?: string): Promise<LiveDetectionsResponse> {
+  const params = new URLSearchParams({ n: String(count) });
+  if (attackType && attackType !== "all") params.append("attack_type", attackType);
+  return getJson(`/api/detection/live?${params}`);
 }
 
-export interface DatasetInfo {
-  samples: number;
-  features: number;
-}
-
-export interface DetectionInfo {
-  models_loaded: number;
-  models: Record<string, ModelInfo>;
-  datasets_loaded: number;
-  datasets: Record<string, DatasetInfo>;
-}
-
-export interface ModelStatus {
-  syn_loaded: boolean;
-  mitm_loaded: boolean;
-  dns_loaded: boolean;
-}
-
-/**
- * Fetch live detections from ML models
- */
-export async function fetchLiveDetections(
-  count: number = 10,
-  attackType?: string
-): Promise<LiveDetectionsResponse> {
-  const params = new URLSearchParams({
-    n: count.toString(),
-  });
-  
-  if (attackType && attackType !== "all") {
-    params.append("attack_type", attackType);
-  }
-  
-  const response = await fetch(`${API_BASE_URL}/api/detection/live?${params}`);
-  
-  if (!response.ok) {
-    throw new Error(`Failed to fetch live detections: ${response.statusText}`);
-  }
-  
-  return response.json();
-}
-
-/**
- * Fetch current detection metrics
- */
-export async function fetchDetectionMetrics(): Promise<DetectionMetrics> {
-  const response = await fetch(`${API_BASE_URL}/api/detection/metrics`);
-  
-  if (!response.ok) {
-    throw new Error(`Failed to fetch metrics: ${response.statusText}`);
-  }
-  
-  return response.json();
-}
-
-/**
- * Fetch detection system info (models and datasets)
- */
-export async function fetchDetectionInfo(): Promise<DetectionInfo> {
-  const response = await fetch(`${API_BASE_URL}/api/detection/info`);
-  
-  if (!response.ok) {
-    throw new Error(`Failed to fetch detection info: ${response.statusText}`);
-  }
-  
-  return response.json();
-}
-
-/**
- * Fetch model loading status
- */
-export async function fetchModelStatus(): Promise<ModelStatus> {
-  const response = await fetch(`${API_BASE_URL}/api/models/status`);
-  
-  if (!response.ok) {
-    throw new Error(`Failed to fetch model status: ${response.statusText}`);
-  }
-  
-  return response.json();
+export function fetchDetectionMetrics(): Promise<DetectionMetrics> {
+  return getJson("/api/detection/metrics");
 }
 
 /**

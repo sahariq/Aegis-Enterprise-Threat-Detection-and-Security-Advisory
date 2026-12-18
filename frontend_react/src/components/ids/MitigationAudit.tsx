@@ -1,18 +1,26 @@
 import React, { useState } from "react";
 import { Flag, Shield, CheckCircle, Clock, Zap } from "lucide-react";
+import { blockIp } from "../../api/aegisClient";
 
 export type MitigationAuditAction = {
   id: string;
   timestamp: string;
   targetIp?: string;
   action: "BLOCK" | "FLAG";
-  status: "SUCCESS" | "PENDING" | "DRY_RUN_OK";
+  status: "SUCCESS" | "PENDING" | "DRY_RUN_OK" | "FAILED";
   attackType?: string;
 };
 
 type MitigationAuditProps = {
   actions: MitigationAuditAction[];
   onSelectTargetIp?: (ip: string) => void;
+};
+
+const STATUS_LABELS: Record<MitigationAuditAction["status"], string> = {
+  SUCCESS: "SUCCESS",
+  PENDING: "PENDING",
+  DRY_RUN_OK: "DRY RUN",
+  FAILED: "FAILED",
 };
 
 function formatTime(timestamp: string) {
@@ -31,19 +39,15 @@ function MitigationAuditComponent({ actions, onSelectTargetIp }: MitigationAudit
     setEnforcing(prev => ({ ...prev, [action.id]: true }));
     setErrors(prev => ({ ...prev, [action.id]: "" }));
     try {
-      const r = await fetch("/api/ids/actions/block-ip", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ip: action.targetIp,
-          attackType: action.attackType,
-          alertId: action.id,
-        }),
-      });
-      if (!r.ok) throw new Error(`Server error ${r.status}`);
-      setEnforced(prev => ({ ...prev, [action.id]: true }));
-    } catch (e) {
-      setErrors(prev => ({ ...prev, [action.id]: "Failed to enforce" }));
+      const result = await blockIp(action.targetIp, action.id, action.attackType);
+      if (result.firewall_applied) {
+        setEnforced(prev => ({ ...prev, [action.id]: true }));
+      } else {
+        setErrors(prev => ({ ...prev, [action.id]: `Not enforced: ${result.message}` }));
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "unknown error";
+      setErrors(prev => ({ ...prev, [action.id]: `Failed to enforce: ${reason}` }));
     } finally {
       setEnforcing(prev => ({ ...prev, [action.id]: false }));
     }
@@ -160,7 +164,7 @@ function MitigationAuditComponent({ actions, onSelectTargetIp }: MitigationAudit
                   </button>
                 ) : (
                   <div className={`cockpit-audit-status cockpit-audit-status--${action.status.toLowerCase()}`}>
-                    {action.status === "PENDING" ? "PENDING" : "DRY RUN"}
+                    {STATUS_LABELS[action.status]}
                   </div>
                 )}
               </article>

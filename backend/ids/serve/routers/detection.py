@@ -1,5 +1,5 @@
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 from time import monotonic
 from typing import Annotated, Any, Optional
@@ -7,6 +7,7 @@ from typing import Annotated, Any, Optional
 from fastapi import APIRouter, Depends, Query, WebSocket
 
 from backend import container
+from backend.core.clock import utc_now
 from backend.ids.analytics.history import AlertHistory
 from backend.ids.detection.explanations import explain_detection
 from backend.ids.detection.service import DetectionService
@@ -41,7 +42,7 @@ def get_live_detections(
         "detections": found,
         "count": len(found),
         "metrics": detections.get_metrics(),
-        "timestamp": datetime.now().isoformat(),
+        "timestamp": utc_now(),
     }
 
 
@@ -67,7 +68,7 @@ def _build_overview(detections: DetectionService) -> dict[str, Any]:
     sample = detections.generate_detections(OVERVIEW_SAMPLE)
     metrics = detections.get_metrics()
     severities = Counter(detection["severity"] for detection in sample)
-    now = datetime.now()
+    now = datetime.now(timezone.utc)
     return {
         "time_range": {"from": (now - timedelta(minutes=5)).isoformat(), "to": now.isoformat()},
         "total_detections": metrics["total_predictions"],

@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from starlette.websockets import WebSocketDisconnect
 
 from backend import container
+from backend.core.clock import utc_now
 from backend.ids.detection.service import DetectionService
 from backend.pentest.repository import ScanRepository
 from backend.pentest.scanner_engine import is_available as scanner_is_available
@@ -17,6 +18,7 @@ from .advisor import ThreatSummary, summarize_alerts, summarize_scans
 from .alert_lookup import PushedAlerts, ReferenceResolver
 from .conversation import ChatService, ChatSession, SessionRepository
 from .explainability import ExplainabilityEngine
+from .threat_catalog import ThreatLevel
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +48,7 @@ class AdvisoryResponse(BaseModel):
     confidence: float
     references: list[str]
     recommended_actions: list[str]
+    threat_level: ThreatLevel
     explainability: None = None
     explainability_enabled: bool = True
 
@@ -126,7 +129,7 @@ def health_check(detections: Detections):
 
     return {
         "status": "healthy",
-        "timestamp": container.utc_now(),
+        "timestamp": utc_now(),
         "services": {
             "api": "operational",
             "rag": "operational",
@@ -270,7 +273,7 @@ async def _answer_from_notes(query: str) -> dict[str, Any]:
         return {
             "type": "response",
             "content": "I ran into a problem answering that. Please try again.",
-            "timestamp": container.utc_now(),
+            "timestamp": utc_now(),
         }
     return {
         "type": "response",

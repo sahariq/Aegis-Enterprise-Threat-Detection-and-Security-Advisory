@@ -1,7 +1,6 @@
 """Composition root: the only place where services are created and connected."""
 
 import asyncio
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from backend.chatbot.advisor import SecurityAdvisor
@@ -24,10 +23,6 @@ from backend.pentest.vulnerability_advisor import VulnerabilityAdvisor
 if TYPE_CHECKING:
     from backend.chatbot.knowledge_base import RAGKnowledgeBase
     from backend.chatbot.rag_engine import RAGEngine
-
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 
 @singleton

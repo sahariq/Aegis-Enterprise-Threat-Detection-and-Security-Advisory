@@ -106,6 +106,8 @@ const IDSPage: React.FC = () => {
           normalizedStatus = "PENDING";
         } else if (status.includes("dry")) {
           normalizedStatus = "DRY_RUN_OK";
+        } else if (status === "failed") {
+          normalizedStatus = "FAILED";
         }
 
         return {

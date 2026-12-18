@@ -4,6 +4,7 @@ from typing import Annotated, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend import container
+from backend.core.clock import utc_now
 from backend.ids.analytics.history import AlertHistory, parse_utc
 from backend.ids.analytics.report import AnalyticsReport
 
@@ -31,7 +32,7 @@ Report = Annotated[AnalyticsReport, Depends(_report)]
 
 
 def _respond(data: Any) -> dict[str, Any]:
-    return {"status": "success", "data": data, "timestamp": container.utc_now()}
+    return {"status": "success", "data": data, "timestamp": utc_now()}
 
 
 @router.get("/summary")

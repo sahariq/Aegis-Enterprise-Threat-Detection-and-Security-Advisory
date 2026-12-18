@@ -76,6 +76,7 @@ def test_recent_detections_can_be_found(service):
     detection = service.generate_detections(1)[0]
     assert service.find(detection["id"]) is detection
     assert service.recent(5) == [detection]
+    assert detection["timestamp"].endswith("+00:00")
     assert service.find("nope") is None
 
 

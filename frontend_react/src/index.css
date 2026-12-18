@@ -6890,6 +6890,12 @@ img {
   border-color: rgba(250, 204, 21, 0.45);
 }
 
+.cockpit-audit-status--failed {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
 .cockpit-audit-status--pending {
   color: #7dd3fc;
   background: rgba(56, 189, 248, 0.15);

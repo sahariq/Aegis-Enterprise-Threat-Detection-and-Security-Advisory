@@ -2,13 +2,13 @@ import json
 import logging
 import os
 from collections import deque
-from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 from typing import Any, Iterable, Optional
 from uuid import uuid4
 
 from backend.auth import data_dir
+from backend.core.clock import utc_now
 
 from .fields import source_ip
 
@@ -26,7 +26,7 @@ def _state_file() -> Path:
 
 
 def new_record(prefix: str, **fields: Any) -> Record:
-    return {"id": f"{prefix}-{uuid4()}", "timestamp": datetime.now(timezone.utc).isoformat(), **fields}
+    return {"id": f"{prefix}-{uuid4()}", "timestamp": utc_now(), **fields}
 
 
 class MitigationRepository:
@@ -90,7 +90,7 @@ class MitigationRepository:
     def _save(self) -> None:
         state = {
             "version": 1,
-            "saved_at": datetime.now(timezone.utc).isoformat(),
+            "saved_at": utc_now(),
             "blocked_ips": sorted(self._blocked),
             "false_positive_feedback": list(self._feedback),
             "mitigation_actions": list(self._actions),

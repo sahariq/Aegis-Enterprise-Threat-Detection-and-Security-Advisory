@@ -90,6 +90,12 @@ def test_alert_id_is_found_anywhere_in_the_message(client, ask):
     assert client.get("/api/chatbot/alerts/unknown").status_code == 404
 
 
+def test_threat_level_reaches_the_dashboard(client):
+    session_id = client.post("/api/chatbot/sessions").json()["id"]
+    body = {"session_id": session_id, "query": "explain ddos"}
+    assert client.post("/api/chatbot/query", json=body).json()["threat_level"] == "critical"
+
+
 def test_scan_id_is_resolved(client, ask, scan, silent_llm):
     container.scan_repository().add(scan)
     ask(f"explain {scan['id']}")

@@ -6,6 +6,8 @@ from typing import Any
 
 import pandas as pd
 
+from backend.core.clock import utc_now
+
 from .classifiers import Classifier
 from .profiles import AttackProfile
 from .scoring import ConfusionMatrix, severity_for
@@ -35,7 +37,7 @@ class DetectionStream:
     def take(self) -> dict[str, Any]:
         self.prefetch()
         detection = self._ready.popleft()
-        detection["timestamp"] = datetime.now().isoformat()
+        detection["timestamp"] = utc_now()
         return detection
 
     def prefetch(self) -> None:

@@ -46,30 +46,8 @@ export function AlertTimeSeriesProvider({ children }: { children: ReactNode }) {
     const buckets = new Map<number, AlertFrequencyPoint>();
 
     alerts.forEach(alert => {
-      let alertTime: number;
-      
-      // Try to extract timestamp from alert ID if it's in format attack_type_index_timestamp_random
-      // Example: "Syn_1806_1765311632_6" -> timestamp is at index 2
-      if (alert.id && typeof alert.id === 'string' && alert.id.includes('_')) {
-        const parts = alert.id.split('_');
-        // Check if we have at least 3 parts and the third part looks like a timestamp
-        if (parts.length >= 3) {
-          const ts = Number(parts[2]);
-          // Timestamp should be a reasonable Unix timestamp (between 2020 and 2100)
-          if (!isNaN(ts) && ts > 1577836800 && ts < 4102444800) {
-            alertTime = ts * 1000; // Convert to milliseconds
-          } else {
-            // Try parsing from timestamp field
-            alertTime = new Date(alert.timestamp).getTime();
-          }
-        } else {
-          alertTime = new Date(alert.timestamp).getTime();
-        }
-      } else {
-        // Parse from timestamp field (ISO string or Date object)
-        alertTime = new Date(alert.timestamp).getTime();
-      }
-      
+      const alertTime = new Date(alert.timestamp).getTime();
+
       // Validate timestamp
       if (isNaN(alertTime) || alertTime <= 0) {
         console.warn('[AlertTimeSeries] Invalid timestamp for alert:', alert.id, alert.timestamp);

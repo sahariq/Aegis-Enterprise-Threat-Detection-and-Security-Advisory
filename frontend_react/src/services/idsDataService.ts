@@ -240,22 +240,6 @@ class IDSDataService {
   }
 
   /**
-   * Fetch agent metrics
-   */
-  async fetchAgentMetrics() {
-    try {
-      const response = await fetch('/api/agent/metrics');
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('[IDSDataService] Error fetching agent metrics:', error);
-      return null;
-    }
-  }
-
-  /**
    * Manual refresh
    */
   async refresh(): Promise<void> {

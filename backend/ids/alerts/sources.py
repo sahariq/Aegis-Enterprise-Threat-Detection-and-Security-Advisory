@@ -3,12 +3,12 @@ import json
 import logging
 import os
 from abc import ABC, abstractmethod
-from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from secrets import SystemRandom
 from typing import Any, AsyncIterator, Iterable
 
+from backend.core.clock import utc_now
 from backend.core.paths import ROOT
 from backend.ids.loaders import load_alert_seed
 from backend.ids.simulate_flows import random_flow
@@ -40,7 +40,7 @@ class StaticAlertSource(AlertSource):
         if not self._alerts:
             yield {"info": "no alerts found"}
         for alert in self._alerts:
-            yield {**alert, "timestamp": datetime.now(timezone.utc).isoformat()}
+            yield {**alert, "timestamp": utc_now()}
             await asyncio.sleep(self.INTERVAL_SECONDS)
 
 

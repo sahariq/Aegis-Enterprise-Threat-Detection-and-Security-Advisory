@@ -24,7 +24,8 @@ import {
 import ThreatsDetectedCard from "../components/charts/ThreatsDetectedCard";
 import { StatCard, StatusPill, SeverityBadge, PageHeader } from "../components/common";
 import { useMockAwareMetrics } from "../components/dashboard/MockAwareMetrics.tsx";
-import { checkHealth, fetchLiveDetections, getPentestHistory, runPentest } from "../api/aegisClient";
+import { checkHealth, getPentestHistory, runPentest } from "../api/aegisClient";
+import { fetchLiveDetections } from "../api/detectionClient";
 import { useLiveDetectionContext } from "../context/LiveDetectionContext";
 import { useAlertTimeSeries } from "../state/AlertTimeSeriesContext";
 import { formatDetectionRate } from "../utils/metricsFormat.ts";
@@ -183,7 +184,7 @@ function DashboardPage() {
       setHealthStatus(healthData);
 
       // Fetch Pentest History
-      const scans = await getPentestHistory();
+      const scans = await getPentestHistory().catch(() => []);
       setPentestScans(scans.slice(0, 5)); // Show last 5
 
     } catch (apiError) {

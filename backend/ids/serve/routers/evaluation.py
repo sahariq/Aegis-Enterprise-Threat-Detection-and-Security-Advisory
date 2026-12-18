@@ -1,11 +1,11 @@
 import logging
 from contextlib import contextmanager
-from datetime import datetime
 from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend import container
+from backend.core.clock import utc_now
 from backend.core.paths import ARTIFACTS, DATASETS
 from backend.ids.detection.profiles import DOH, MITM_ARP, SYN, AttackProfile
 from backend.ids.detection.service import DetectionService
@@ -58,7 +58,7 @@ def _respond(phase: int, attack_type: str, results: Any, **details: Any) -> dict
         "attack_type": attack_type,
         **details,
         "results": results,
-        "timestamp": datetime.now().isoformat(),
+        "timestamp": utc_now(),
     }
 
 
