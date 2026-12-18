@@ -9,7 +9,7 @@ help:
 	@echo "make logs   Follow the logs"
 	@echo "make ps     Show container status"
 	@echo "make shell  Open a shell in the backend container"
-	@echo "make test   Run the backend security tests"
+	@echo "make test   Run the backend tests"
 	@echo "make clean  Stop and DELETE all Aegis data, including accounts"
 
 up:
@@ -31,7 +31,7 @@ shell:
 	docker compose exec backend bash
 
 test:
-	python -m pytest backend/tests
+	python -m pytest backend
 
 clean:
 	docker compose down -v

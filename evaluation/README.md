@@ -388,14 +388,14 @@ python -m backend.ids.data_pipeline.pipeline_v3 --dataset Syn
 ## 📝 Requirements
 
 - Python 3.8+
-- All dependencies from `requirements.txt`
+- All dependencies from `requirements-dev.txt`
 - Trained model artifacts
 - Preprocessed test dataset
 
 Install dependencies:
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 ---

@@ -240,7 +240,6 @@ site/
 
 # Chatbot
 # ------------------------------------------------------------------------------
-backend/chatbot/vector_db/
 
 # Local artefacts that must not be committed
 artifacts/pip_downloads/

@@ -1,0 +1,12 @@
+# Everything in requirements.txt, plus tests, model training and evaluation.
+# The neural network scripts also need torch or tensorflow.
+-r requirements.txt
+
+pytest>=8.0
+pytest-asyncio>=0.24
+
+imbalanced-learn>=0.11.0
+shap==0.48.0
+lime>=0.2.0.1
+matplotlib>=3.8
+seaborn>=0.13

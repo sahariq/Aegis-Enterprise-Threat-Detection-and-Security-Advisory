@@ -11,7 +11,7 @@ from sentence_transformers import SentenceTransformer
 
 from .config import (
     VECTOR_DB_PATH, COLLECTIONS, CHUNK_SIZE, CHUNK_OVERLAP,
-    EMBEDDING_MODEL, EMBEDDING_DIMENSION, TOP_K_RESULTS, SIMILARITY_THRESHOLD
+    EMBEDDING_MODEL, TOP_K_RESULTS, SIMILARITY_THRESHOLD
 )
 
 class RAGKnowledgeBase:
@@ -20,7 +20,7 @@ class RAGKnowledgeBase:
         self.persist_directory.mkdir(parents=True, exist_ok=True)
         self.client = PersistentClient(
             path=str(self.persist_directory),
-            settings=Settings(allow_reset=True)
+            settings=Settings(allow_reset=True, anonymized_telemetry=False)
         )
         self.embedder = SentenceTransformer(EMBEDDING_MODEL)
         self.collections = {}
@@ -71,7 +71,7 @@ class RAGKnowledgeBase:
         if not col:
             col = self.client.get_or_create_collection(name=COLLECTIONS.get(collection, collection))
             self.collections[collection] = col
-        col.add(ids=ids, embeddings=embeddings, documents=chunks, metadatas=metadatas)
+        col.upsert(ids=ids, embeddings=embeddings, documents=chunks, metadatas=metadatas)
         return {"status": "success", "source": source, "chunks": len(chunks), "ids": ids}
 
     def add_documents_batch(self, documents: List[Dict], collection: str = "security") -> Dict:
@@ -114,12 +114,9 @@ class RAGKnowledgeBase:
         docs = results.get("documents", [[]])[0]
         metadatas = results.get("metadatas", [[]])[0]
         distances = results.get("distances", [[]])[0]
-        print(f"[DEBUG] Query embedding: {query_embedding}")
-        print(f"[DEBUG] Distances: {distances}")
         output = []
         for idx, (doc, meta, dist) in enumerate(zip(docs, metadatas, distances)):
-            similarity = 1 - dist
-            print(f"[DEBUG] Doc: {doc[:50]}... | Similarity: {similarity}")
+            similarity = 1 - dist / 2  # squared L2 distance to cosine similarity
             if similarity >= min_similarity:
                 output.append({
                     "content": doc,
@@ -174,4 +171,7 @@ def get_knowledge_base() -> RAGKnowledgeBase:
     global _knowledge_base
     if _knowledge_base is None:
         _knowledge_base = RAGKnowledgeBase()
+        if _knowledge_base.collections["security"].count() == 0:
+            from .ingest import add_starter_documents
+            add_starter_documents(_knowledge_base)
     return _knowledge_base

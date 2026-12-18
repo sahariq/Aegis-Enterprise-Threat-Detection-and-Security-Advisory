@@ -1,7 +1,7 @@
 import pytest
 import asyncio
 from backend.chatbot.knowledge_base import get_knowledge_base
-from backend.chatbot.llm_provider import get_llm_provider, MockProvider
+from backend.chatbot.llm_provider import MockProvider
 from backend.chatbot.rag_engine import RAGEngine
 
 class TestKnowledgeBaseBasics:
@@ -42,7 +42,7 @@ class TestKnowledgeBaseBasics:
 @pytest.mark.asyncio
 class TestLLMProvider:
     async def test_mock_llm(self):
-        llm = get_llm_provider("mock")
+        llm = MockProvider()
         response = await llm.generate(
             query="What is SQL injection?",
             context="SQL Injection is a code injection technique that exploits database vulnerabilities.",

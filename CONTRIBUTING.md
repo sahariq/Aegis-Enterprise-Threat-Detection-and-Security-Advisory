@@ -19,12 +19,9 @@ This document covers how to set up the project for development, the conventions 
 git clone https://github.com/sahariq/Aegis-Enterprise-Threat-Detection-and-Security-Advisory.git
 cd Aegis-Enterprise-Threat-Detection-and-Security-Advisory
 
-# Create environment files
+# Optional: create .env and edit it
 cp .env.example .env
-cp backend/chatbot/.env.example backend/chatbot/.env
-
-# Edit .env and backend/chatbot/.env with your values
-# Both are optional; set GEMINI_API_KEY for AI-written chatbot answers
+# Set GEMINI_API_KEY for AI-written chatbot answers
 ```
 
 See `README.md` for full environment variable documentation.
@@ -45,7 +42,7 @@ docker compose up --build -d
 ```bash
 python -m venv venv
 source venv/bin/activate   # or venv\Scripts\activate on Windows
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 export MODE=static
 python -m uvicorn backend.ids.serve.app:app --host 127.0.0.1 --port 8000 --reload
@@ -66,7 +63,7 @@ The dev server forwards `/api` and `/ws` to `http://localhost:8000`.
 
 ## Project Layout
 
-The codebase is split into three main areas:
+The main areas are:
 
 - `backend/auth.py` — accounts and access control; new routes need a login unless listed in `PUBLIC_PATHS`
 - `backend/ids/` — IDS engine, ML models, WebSocket streaming, SHAP explainability
@@ -109,16 +106,11 @@ refactor: code restructuring without behavior change
 
 ## Environment Files
 
-The following `.env` files are optional and are excluded from version control:
-
-| File                        | Template                         | Purpose                          |
-|-----------------------------|----------------------------------|----------------------------------|
-| `.env`                      | `.env.example`                   | Root config for all Docker services |
-| `backend/chatbot/.env`      | `backend/chatbot/.env.example`   | LLM provider keys for chatbot    |
+Settings live in an optional `.env`, copied from `.env.example` and excluded from version control.
 
 If you add a new environment variable:
 
-1. Add it to the relevant `.env.example` with a placeholder value
+1. Add it to `.env.example` with a placeholder value
 2. Document it in `README.md` under Environment Configuration
 3. Never commit the actual `.env` file
 
@@ -148,7 +140,7 @@ The chatbot intent system is in `backend/chatbot/advisor.py`:
 
 1. Create a feature branch from `main`: `git checkout -b feature/your-feature`
 2. Make your changes and test locally
-3. Run `python -m pytest backend/tests`, and `npm run build` in `frontend_react/`
+3. Run `python -m pytest backend`, and `npm run build` in `frontend_react/`
 4. Commit with a descriptive message
 5. Push and open a pull request against `main`
 

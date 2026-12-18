@@ -116,7 +116,7 @@ cp .env.example .env
 | `AEGIS_BIND` | `127.0.0.1` | Address Docker publishes the app on |
 | `AEGIS_DATA_DIR` | `data/` | Where accounts and runtime state are stored |
 
-Docker Compose reads `.env`. Outside Docker, set these as normal environment variables.
+The same file works with and without Docker.
 
 ### Accounts
 
@@ -131,36 +131,18 @@ python -m backend.auth reset-password you@example.com
 # In Docker: docker compose exec backend python -m backend.auth reset-password you@example.com
 ```
 
-### Chatbot `.env`
+### AI answers
 
-Copy `backend/chatbot/.env.example` to `backend/chatbot/.env`:
-
-```bash
-cp backend/chatbot/.env.example backend/chatbot/.env
-```
-
-Required variables:
-
-```env
-# Choose your LLM provider: gemini | groq | openai | ollama
-LLM_PROVIDER=gemini
-
-# Gemini (recommended — free tier at https://aistudio.google.com/app/apikey)
-GEMINI_API_KEY=<your_key>
-GEMINI_MODEL=gemini-2.5-flash
-
-# Groq (alternative free option — https://console.groq.com)
-GROQ_API_KEY=
-
-# OpenAI
-OPENAI_API_KEY=
-
-# Ollama (local, no key needed — https://ollama.com)
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3
-```
+Set `LLM_PROVIDER` and the matching API key in `.env`. Gemini has a free tier:
+https://aistudio.google.com/app/apikey
 
 Without a provider, the chatbot uses built-in answers. The system falls back through providers in order: Gemini → Groq → OpenAI → Ollama.
+
+The knowledge base starts with a few security notes. To add the MITRE ATT&CK techniques:
+
+```bash
+docker compose exec backend python -m backend.chatbot.ingest
+```
 
 ---
 
@@ -173,10 +155,8 @@ This is the recommended way to run the full system.
 git clone https://github.com/sahariq/Aegis-Enterprise-Threat-Detection-and-Security-Advisory.git
 cd Aegis-Enterprise-Threat-Detection-and-Security-Advisory
 
-# 2. Optional: create environment files (see Environment Configuration above)
+# 2. Optional: create and edit .env (see Environment Configuration above)
 cp .env.example .env
-cp backend/chatbot/.env.example backend/chatbot/.env
-# Edit both files with your values
 
 # 3. Build and start all services
 docker compose up --build -d
@@ -249,7 +229,8 @@ The Vite dev server forwards `/api` and `/ws` to `http://localhost:8000`.
 ### Tests
 
 ```bash
-python -m pytest backend/tests
+pip install -r requirements-dev.txt
+python -m pytest backend
 ```
 
 ---
@@ -300,7 +281,8 @@ AegisIDS/
 ├── docker-compose.dev.yml  # Hot-reload overrides
 ├── Dockerfile.backend      # Backend container build
 ├── .env.example            # Root environment template
-└── requirements.txt        # Python dependencies
+├── requirements.txt        # Python packages needed to run
+└── requirements-dev.txt    # Plus tests, training and evaluation
 ```
 
 ---
@@ -369,7 +351,7 @@ The chatbot supports multiple providers through `backend/chatbot/advisor.py`. To
 
 1. Add an async `_call_<provider>` function following the pattern of `_call_gemini`
 2. Add it to the `order` dict in `call_llm()`
-3. Add the API key variable to `backend/chatbot/.env.example`
+3. Add the API key variable to `.env.example`
 4. Document it in the Environment Configuration section above
 
 ---

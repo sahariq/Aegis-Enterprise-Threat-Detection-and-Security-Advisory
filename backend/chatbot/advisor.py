@@ -111,18 +111,9 @@ def _fmt_pkt(ts) -> str:
     except Exception:
         return str(ts)
 
-# Load chatbot-specific .env so GEMINI_API_KEY etc. are available
-try:
-    from dotenv import load_dotenv
-    _env_path = Path(__file__).parent / ".env"
-    if _env_path.exists():
-        load_dotenv(_env_path, override=False)  # override=False: don't clobber already-set vars
-except Exception:
-    pass
-
 async def _call_ollama(prompt: str) -> str:
     base = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    model = os.getenv("OLLAMA_MODEL", "llama2")
+    model = os.getenv("OLLAMA_MODEL", "llama3")
     try:
         async with aiohttp.ClientSession() as s:
             async with s.post(f"{base}/api/generate",

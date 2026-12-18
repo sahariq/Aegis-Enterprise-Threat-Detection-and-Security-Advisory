@@ -5,7 +5,7 @@ from datetime import datetime
 import logging
 
 from .knowledge_base import get_knowledge_base, RAGKnowledgeBase
-from .llm_provider import get_llm_provider_singleton, BaseLLMProvider
+from .llm_provider import BaseLLMProvider, ConfiguredProvider
 from .config import TOP_K_RESULTS
 
 logger = logging.getLogger(__name__)
@@ -22,7 +22,7 @@ class RAGResponse:
 class RAGEngine:
     def __init__(self, knowledge_base: Optional[RAGKnowledgeBase] = None, llm_provider: Optional[BaseLLMProvider] = None):
         self.kb = knowledge_base or get_knowledge_base()
-        self.llm = llm_provider or get_llm_provider_singleton()
+        self.llm = llm_provider or ConfiguredProvider()
 
     def _format_context(self, chunks: List[Dict]) -> str:
         if not chunks:
@@ -61,7 +61,7 @@ class RAGEngine:
                     metadatas = results.get("metadatas", [[]])[0]
                     distances = results.get("distances", [[]])[0]
                     for idx, (doc, meta, dist) in enumerate(zip(docs, metadatas, distances)):
-                        similarity = 1 - dist
+                        similarity = 1 - dist / 2
                         all_chunks.append({
                             "content": doc,
                             "metadata": meta,
@@ -77,7 +77,7 @@ class RAGEngine:
                     metadatas = results.get("metadatas", [[]])[0]
                     distances = results.get("distances", [[]])[0]
                     for idx, (doc, meta, dist) in enumerate(zip(docs, metadatas, distances)):
-                        similarity = 1 - dist
+                        similarity = 1 - dist / 2
                         all_chunks.append({
                             "content": doc,
                             "metadata": meta,

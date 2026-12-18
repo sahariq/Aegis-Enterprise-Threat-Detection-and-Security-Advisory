@@ -1,98 +1,116 @@
+"""Fill the chatbot knowledge base.
+
+The starter notes are added automatically when the knowledge base is empty. To also
+add the MITRE ATT&CK techniques (downloaded from GitHub):
+
+    python -m backend.chatbot.ingest
+"""
+
 import asyncio
-import sys
-from pathlib import Path
 
-# Ensure imports work when run as script
-sys.path.append(str(Path(__file__).parent.parent.parent))
+from .config import KNOWLEDGE_DIR
+from .document_loader import DocumentLoader, MITREAttackLoader
 
-from backend.chatbot.knowledge_base import get_knowledge_base
-from backend.chatbot.document_loader import DocumentLoader, MITREAttackLoader
-from backend.chatbot.config import KNOWLEDGE_DIR
+STARTER_DOCUMENTS = [
+    {
+        "source": "OWASP SQL Injection Guide",
+        "content": """
+SQL Injection (SQLi) is a code injection technique used to attack data-driven applications.
+Prevention methods:
+1. Use parameterized queries/prepared statements
+2. Implement input validation and sanitization
+3. Use stored procedures
+4. Escape special characters
+5. Apply least privilege principles to database accounts
+6. Use Web Application Firewalls (WAF)
+7. Regular security testing and code reviews
+""",
+    },
+    {
+        "source": "OWASP XSS Prevention",
+        "content": """
+Cross-Site Scripting (XSS) allows attackers to inject malicious scripts into web pages.
+Prevention techniques:
+1. Input validation and output encoding
+2. Use Content Security Policy (CSP) headers
+3. Escape user input before rendering
+4. Implement XSS protection mechanisms
+5. Use HTTP-only cookies
+6. Regular security testing
+""",
+    },
+    {
+        "source": "NIST Incident Response Guide",
+        "content": """
+Incident Response Steps (NIST 800-61):
+1. Preparation: Establish incident response plan and team
+2. Detection & Analysis: Identify and validate security incidents
+3. Containment, Eradication & Recovery: Stop the attack, remove threats, restore systems
+4. Post-Incident Activity: Document lessons learned, improve security
+""",
+    },
+    {
+        "source": "SANS Security Policy Templates",
+        "content": """
+Security Policy Templates should include:
+1. Acceptable Use Policy
+2. Access Control Policy
+3. Incident Response Policy
+4. Data Classification Policy
+5. Password Policy
+6. Remote Access Policy
+7. Vendor Security Policy
+8. Business Continuity Plan
+""",
+    },
+    {
+        "source": "sample_sql_injection",
+        "content": "SQL Injection is a code injection technique that might destroy your database. Reference: MITRE ATT&CK T1190.",
+        "metadata": {"type": "vulnerability", "severity": "critical"},
+    },
+    {
+        "source": "sample_xss",
+        "content": "Cross-Site Scripting (XSS) allows attackers to inject client-side scripts. Reference: MITRE ATT&CK T1059.",
+        "metadata": {"type": "vulnerability", "severity": "high"},
+    },
+    {
+        "source": "sample_ransomware",
+        "content": "Ransomware is a type of malware that encrypts files. Reference: MITRE ATT&CK T1486.",
+        "metadata": {"type": "threat", "severity": "critical"},
+    },
+    {
+        "source": "sample_ddos",
+        "content": "DDoS attacks overwhelm services with traffic. Reference: MITRE ATT&CK T1499.",
+        "metadata": {"type": "threat", "severity": "high"},
+    },
+    {
+        "source": "sample_phishing",
+        "content": "Phishing is a social engineering attack to steal credentials. Reference: MITRE ATT&CK T1566.",
+        "metadata": {"type": "threat", "severity": "high"},
+    },
+]
 
-kb = get_knowledge_base()
 
-async def ingest_sample_security_knowledge():
-    print("[INFO] Ingesting sample security knowledge...")
-    sample_docs = [
-        {
-            "content": "SQL Injection is a code injection technique that might destroy your database. Reference: MITRE ATT&CK T1190.",
-            "source": "sample_sql_injection",
-            "metadata": {"type": "vulnerability", "severity": "critical"}
-        },
-        {
-            "content": "Cross-Site Scripting (XSS) allows attackers to inject client-side scripts. Reference: MITRE ATT&CK T1059.",
-            "source": "sample_xss",
-            "metadata": {"type": "vulnerability", "severity": "high"}
-        },
-        {
-            "content": "Ransomware is a type of malware that encrypts files. Reference: MITRE ATT&CK T1486.",
-            "source": "sample_ransomware",
-            "metadata": {"type": "threat", "severity": "critical"}
-        },
-        {
-            "content": "DDoS attacks overwhelm services with traffic. Reference: MITRE ATT&CK T1499.",
-            "source": "sample_ddos",
-            "metadata": {"type": "threat", "severity": "high"}
-        },
-        {
-            "content": "Phishing is a social engineering attack to steal credentials. Reference: MITRE ATT&CK T1566.",
-            "source": "sample_phishing",
-            "metadata": {"type": "threat", "severity": "high"}
-        },
-    ]
-    result = kb.add_documents_batch(sample_docs, collection="security")
-    print(f"[INFO] Sample docs ingested. Chunks: {result.get('total_chunks', 0)}")
-    return result
+def add_starter_documents(kb) -> dict:
+    documents = STARTER_DOCUMENTS + DocumentLoader.load_directory(KNOWLEDGE_DIR)
+    return kb.add_documents_batch(documents, collection="security")
 
-def ingest_local_documents():
-    print(f"[INFO] Ingesting local documents from {KNOWLEDGE_DIR} ...")
-    KNOWLEDGE_DIR.mkdir(parents=True, exist_ok=True)
-    documents = DocumentLoader.load_directory(KNOWLEDGE_DIR)
-    print(f"[INFO] Found {len(documents)} documents.")
-    if documents:
-        result = kb.add_documents_batch(documents, collection="security")
-        print(f"[INFO] Local docs ingested. Chunks: {result.get('total_chunks', 0)}")
-        return result
-    else:
-        print("[INFO] No local documents to ingest.")
-        return None
 
-async def ingest_mitre_attack():
-    print("[INFO] Downloading and ingesting MITRE ATT&CK data...")
-    try:
-        mitre_data = await MITREAttackLoader.download_mitre_attack()
-        techniques = MITREAttackLoader.parse_techniques(mitre_data)
-        result = kb.add_documents_batch(techniques, collection="mitre")
-        print(f"[INFO] MITRE ATT&CK ingested. Techniques: {result.get('total_chunks', 0)}")
-        return result
-    except Exception as e:
-        print(f"[WARN] Failed to ingest MITRE ATT&CK: {e}")
-        return None
+async def add_mitre_attack(kb) -> dict:
+    data = await MITREAttackLoader.download_mitre_attack()
+    return kb.add_documents_batch(MITREAttackLoader.parse_techniques(data), collection="mitre")
 
-def show_stats():
-    print("\n[INFO] Knowledge Base Stats:")
-    stats = kb.get_collection_stats()
-    total = 0
-    print(f"{'Collection':<20} | {'Documents':<10}")
-    print("-" * 34)
-    for name, info in stats.items():
-        count = info.get("document_count", 0)
-        print(f"{name:<20} | {count:<10}")
-        total += count if count else 0
-    print("-" * 34)
-    print(f"{'TOTAL':<20} | {total:<10}")
 
 async def main():
-    print("""
-========================================
-  Aegis RAG Knowledge Base Ingestion
-========================================
-    """)
-    await ingest_sample_security_knowledge()
-    await ingest_mitre_attack()
-    ingest_local_documents()
-    show_stats()
-    print("\n[INFO] Ingestion complete! Knowledge base is ready.")
+    from .knowledge_base import get_knowledge_base
+
+    kb = get_knowledge_base()
+    add_starter_documents(kb)
+    print("Adding MITRE ATT&CK, this takes a few minutes...")
+    await add_mitre_attack(kb)
+    for name, info in kb.get_collection_stats().items():
+        print(f"{name}: {info['document_count']} documents")
+
 
 if __name__ == "__main__":
     asyncio.run(main())

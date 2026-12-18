@@ -6,12 +6,13 @@ Provides structured logging with rotation for all components
 import logging
 import logging.handlers
 import json
-from pathlib import Path
 from datetime import datetime
 from typing import Any, Dict
 
+from backend.auth import data_dir
+
 # Create logs directory if it doesn't exist
-LOGS_DIR = Path("../logs")
+LOGS_DIR = data_dir() / "logs"
 LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
 class StructuredFormatter(logging.Formatter):

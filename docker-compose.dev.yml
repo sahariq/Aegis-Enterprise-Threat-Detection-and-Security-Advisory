@@ -7,6 +7,8 @@ services:
     environment:
       MODE: demo
     command: ["python", "-m", "uvicorn", "backend.ids.serve.app:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "backend"]
+    volumes:
+      - ./backend:/app/backend
 
   frontend:
     build:
