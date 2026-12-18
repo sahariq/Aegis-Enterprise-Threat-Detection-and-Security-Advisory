@@ -9,7 +9,8 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": { target: backend, changeOrigin: true },
-      "/ws": { target: backend, changeOrigin: true, ws: true },
+      // Keeps the browser host, which the server compares with the Origin header.
+      "/ws": { target: backend, ws: true },
     },
   },
 });

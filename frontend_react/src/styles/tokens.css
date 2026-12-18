@@ -1,0 +1,59 @@
+:root,
+[data-theme="day"] {
+  color-scheme: light;
+  --ground: #e3eef2;
+  --surface: #f5fafb;
+  --depth-1: #d0e3ea;
+  --depth-2: #b3d1dc;
+  --depth-3: #8db8c8;
+  --depth-4: #5f98ad;
+  --ink: #0f3040;
+  --ink-soft: #42606c;
+  --action: #0b5876;
+  --on-action: #f5fafb;
+  --danger: #ad0f6b;
+  --danger-tint: #ecc5dc;
+  --on-danger: #ffffff;
+  --caution: #755300;
+  --caution-tint: #f1da94;
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+  --ground: #12303d;
+  --surface: #0d2631;
+  --depth-1: #1a4051;
+  --depth-2: #245568;
+  --depth-3: #347088;
+  --depth-4: #5796ad;
+  --ink: #dcebf0;
+  --ink-soft: #a3c0cb;
+  --action: #93d0e6;
+  --on-action: #0d2631;
+  --danger: #ff8bc8;
+  --danger-tint: #6b2a55;
+  --on-danger: #2b0a1e;
+  --caution: #ecd08a;
+  --caution-tint: #5a4a1d;
+}
+
+:root {
+  --font-text: "Sofia Sans Variable", "Segoe UI", sans-serif;
+  --font-narrow: "Sofia Sans Condensed Variable", "Arial Narrow", sans-serif;
+  --text-s: 0.9375rem;
+  --text-m: 1.0625rem;
+  --text-l: 1.3125rem;
+  --text-xl: 1.75rem;
+  --text-2xl: clamp(2rem, 1.4rem + 2.2vw, 3.25rem);
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.25rem;
+  --space-7: 3.5rem;
+  --space-8: 5.5rem;
+  --gutter: clamp(1rem, 4vw, 4rem);
+  --radius: 5px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}

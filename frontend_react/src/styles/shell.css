@@ -1,0 +1,24 @@
+.shell-nav {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--gutter) var(--space-3);
+}
+.shell-brand { color: var(--ink); font: 750 var(--text-xl) / 1 var(--font-narrow); text-decoration: none; }
+.shell-links { display: flex; gap: var(--space-5); overflow-x: auto; }
+.shell-links a { padding-block: var(--space-1); color: var(--ink-soft); text-decoration: none; white-space: nowrap; }
+.shell-links a:hover { color: var(--ink); }
+.shell-links a[aria-current="page"] { color: var(--ink); font-weight: 700; }
+.shell-ask { margin-left: auto; white-space: nowrap; }
+
+.shell-stream { position: relative; display: block; color: inherit; text-decoration: none; }
+.shell-stream-label { position: absolute; left: var(--gutter); top: 0; color: var(--ink-soft); font-size: var(--text-s); }
+.shell-stream-label strong { color: var(--danger); font-weight: 700; }
+
+.contour { display: block; width: 100%; background: linear-gradient(var(--ground), var(--ground)); }
+.contour path { vector-effect: non-scaling-stroke; }
+
+@media (max-width: 720px) {
+  .shell-nav { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+  .shell-links { order: 3; width: 100%; gap: var(--space-4); }
+}

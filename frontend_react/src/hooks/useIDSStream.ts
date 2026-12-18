@@ -69,11 +69,13 @@ type StreamEnvelope = {
 export type TrafficPoint = {
   time: string;
   packetsPerSecond: number;
+  attacks: number;
   anomalyScore: number;
 };
 
 type PendingTrafficBucket = {
   packets: number;
+  attacks: number;
   anomalySum: number;
   anomalyCount: number;
 };
@@ -315,18 +317,25 @@ export function mergeTrafficBuckets(
       next[next.length - 1] = {
         ...lastPoint,
         packetsPerSecond: mergedPackets,
+        attacks: lastPoint.attacks + bucket.attacks,
         anomalyScore: Number(mergedAnomaly.toFixed(3)),
       };
     } else {
       next.push({
         time: secondKey,
         packetsPerSecond: bucket.packets,
+        attacks: bucket.attacks,
         anomalyScore: avgAnomaly,
       });
     }
   }
 
   return next.slice(-maxPoints);
+}
+
+// Confidence is confidence in the verdict, so a harmless flow also scores near 1.
+function isBenign(item: RawPrediction): boolean {
+  return item.label?.toUpperCase() === "BENIGN";
 }
 
 function toStreamAlert(item: RawPrediction): StreamAlert | null {
@@ -419,14 +428,14 @@ export function useIDSStream(options?: UseIDSStreamOptions) {
   const [lastStreamEventAt, setLastStreamEventAt] = useState(0);
   const [clockNow, setClockNow] = useState(Date.now());
   const [trafficSeries, setTrafficSeries] = useState<TrafficPoint[]>([]);
-  const [isPaused, setPaused] = useState(true);
+  const [isPaused, setPaused] = useState(false);
   const [pausedPendingCount, setPausedPendingCount] = useState(0);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
   const queueRef = useRef<StreamAlert[]>([]);
-  const isPausedRef = useRef(true);
+  const isPausedRef = useRef(false);
   const pendingSessionPacketsRef = useRef(0);
   const pendingDroppedRef = useRef(0);
   const pendingLastEventAtRef = useRef(0);
@@ -453,11 +462,13 @@ export function useIDSStream(options?: UseIDSStreamOptions) {
         const epochSecond = toEpochSecond(item.timestamp, ingestAtMs);
         const existing = pendingTrafficRef.current.get(epochSecond) || {
           packets: 0,
+          attacks: 0,
           anomalySum: 0,
           anomalyCount: 0,
         };
 
         existing.packets += 1;
+        if (!isBenign(item)) existing.attacks += 1;
         if (isFiniteAnomaly) {
           existing.anomalySum += anomalyValue;
           existing.anomalyCount += 1;
@@ -468,6 +479,7 @@ export function useIDSStream(options?: UseIDSStreamOptions) {
 
       const incoming: StreamAlert[] = [];
       for (const item of items) {
+        if (isBenign(item)) continue;
         const normalized = toStreamAlert(item);
         if (!normalized) continue;
         if (normalized.anomalyScore <= minAnomalyScore) continue;
