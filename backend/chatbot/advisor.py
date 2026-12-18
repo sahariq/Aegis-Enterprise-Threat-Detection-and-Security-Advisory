@@ -158,7 +158,7 @@ async def _call_gemini(prompt: str) -> str:
     key = os.getenv("GEMINI_API_KEY", "")
     if not key:
         raise RuntimeError("No GEMINI_API_KEY")
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     # Strip leading 'models/' if present, then re-add for the URL path
     model = model.replace("models/", "")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -191,12 +191,12 @@ async def call_llm(prompt: str) -> Optional[str]:
             try:
                 return await fn(prompt)
             except aiohttp.ClientResponseError as e:
-                if e.status == 429:
+                if e.status in (429, 503):  # rate limited or overloaded
                     wait = 4 * (retry + 1)
-                    logger.warning(f"{fn.__name__} rate limited, retrying in {wait}s...")
+                    logger.warning(f"{fn.__name__} is busy ({e.status}), retrying in {wait}s...")
                     await asyncio.sleep(wait)
                     continue
-                logger.debug(f"LLM {fn.__name__} failed ({e.status}): {e}")
+                logger.warning(f"LLM {fn.__name__} failed ({e.status}): {e}")
                 break
             except Exception as e:
                 logger.debug(f"LLM {fn.__name__} failed: {e}")
