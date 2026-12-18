@@ -3,7 +3,7 @@
  * - Tab changes: WebSocket stays alive (context lives at app root)
  * - Page refresh: auto-reconnects if user had streaming active (localStorage flag)
  */
-import React, { createContext, useContext, useState, useCallback, useRef, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useRef, useEffect, ReactNode } from 'react';
 import { connectLiveDetectionWebSocket, fetchLiveDetections, fetchDetectionMetrics } from '../api/detectionClient';
 import type { Detection, DetectionMetrics } from '../api/detectionClient';
 

@@ -1,7 +1,7 @@
 /**
  * ChatContext keeps saved chats across navigation: several chats, new, switch, delete.
  */
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 
 export interface ChatMessage {
   id?: string;

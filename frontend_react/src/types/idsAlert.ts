@@ -18,8 +18,7 @@ export type IdsAlert = {
   src_ip?: string;
   dst_ip?: string;
   srcIp?: string;
-  destIp?: string;
-  source_ip?: string;
+ source_ip?: string;
   destination_ip?: string;
 };
 

@@ -2,9 +2,8 @@
  * IDSStreamContext — runs useIDSStream at the app root so the WebSocket
  * and alert state persist across page navigation and tab switches.
  */
-import React, { createContext, useContext, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useEffect, ReactNode } from 'react';
 import { useIDSStream } from '../hooks/useIDSStream';
-import type { CorrelatedIncident, TrafficPoint } from '../hooks/useIDSStream';
 
 const IDS_CACHE_KEY = 'aegis_ids_alerts_cache';
 

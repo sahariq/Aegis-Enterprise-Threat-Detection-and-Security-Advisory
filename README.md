@@ -272,12 +272,13 @@ AegisIDS/
 │   └── tests/              # Tests for every module
 ├── frontend_react/
 │   ├── src/
-│   │   ├── pages/          # Dashboard pages
-│   │   ├── components/     # Reusable UI components
+│   │   ├── features/       # One folder per module
+│   │   ├── ui/             # Shell and shared pieces
+│   │   ├── styles/         # Design tokens and base styles
 │   │   ├── context/        # Global state (chat, IDS stream, live detections)
 │   │   ├── hooks/          # Custom React hooks
 │   │   ├── api/            # API client functions
-│   │   └── utils/          # Helpers (time formatting, severity, etc.)
+│   │   └── lib/            # Formatting, attack names, preferences
 │   └── nginx.conf          # Production Nginx config
 ├── artifacts/              # Trained model files (.joblib)
 │   ├── Syn/                # XGBoost SYN flood model

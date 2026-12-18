@@ -12,12 +12,10 @@
   "dependencies": {
     "@fontsource-variable/sofia-sans": "^5.3.1",
     "@fontsource-variable/sofia-sans-condensed": "^5.3.1",
-    "lucide-react": "^0.554.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-router-dom": "^7.9.6",
-    "react-window": "^1.8.10",
-    "recharts": "^3.5.1"
+    "react-window": "^1.8.10"
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",

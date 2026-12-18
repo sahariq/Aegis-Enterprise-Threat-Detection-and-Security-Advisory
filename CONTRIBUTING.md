@@ -123,7 +123,7 @@ If you add a new environment variable:
 1. Train and serialize the model to `artifacts/<ModelName>/`
 2. Add an `AttackProfile` to `backend/ids/detection/profiles.py`
 3. If the model has a new output format, add a classifier to `backend/ids/detection/classifiers.py`
-4. Update the frontend dropdown in `frontend_react/src/pages/MLDetectionPage.jsx`
+4. Add the attack name to `frontend_react/src/lib/attacks.ts`
 5. Add SHAP example data to `seed/shap_<model>_example.json` and list it in `backend/ids/detection/explanations.py`
 
 ---

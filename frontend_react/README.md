@@ -86,45 +86,31 @@ aegis-dashboard/
 ├── src/
 │   ├── api/              # API clients
 │   ├── assets/           # Images
-│   ├── components/       # Reusable React components, grouped by topic
 │   ├── context/          # Shared state (login, chat, IDS stream, live detections)
-│   ├── hooks/            # Custom React hooks
-│   ├── pages/            # One component per route
-│   │   ├── DashboardPage.jsx      # Main dashboard with KPIs
-│   │   ├── IDSPage.tsx            # Live IDS alerts and explanations
-│   │   ├── MLDetectionPage.jsx    # ML model detections
-│   │   ├── PentestPage.jsx        # Network scans and firewall policies
-│   │   ├── ChatbotPage.tsx        # Security advisor
-│   │   ├── SettingsPage.tsx       # Settings
-│   │   └── ...                    # Login, sign-up and not found
-│   ├── theme/            # Design tokens
-│   ├── utils/            # Utility functions
-│   ├── App.jsx           # Routes
-│   ├── index.css         # Global styles and responsive CSS
-│   └── main.jsx          # App entry point
+│   ├── features/         # One folder per module, each with its own CSS
+│   │   ├── traffic/      # Overview, alerts and detections
+│   │   ├── scans/        # Network scans and firewall rules
+│   │   ├── assistant/    # Security assistant page and the Ask panel
+│   │   └── account/      # Login, sign-up, settings and not found
+│   ├── hooks/            # Live stream hook
+│   ├── lib/              # Formatting, attack names and display preferences
+│   ├── styles/           # Design tokens, base and shell styles
+│   ├── ui/               # Shell and shared pieces
+│   ├── App.tsx           # Routes
+│   └── main.tsx          # App entry point
+├── DESIGN.md             # Design rules
 ├── public/               # Static assets
 └── package.json          # Dependencies and scripts
 ```
 
 ## Key Pages
 
-### Dashboard
-- 8 KPI cards (Active Alerts, Total Detections, Response Time, Detection Rate, Model Health, Agent Status, Top Attack Types, Risk Score)
-- Threats Detected line chart
-- Advisory Insights
-- Pentesting Summary
-- Recent Alerts
-
-### IDS Page
-- Live alert feed with a details panel
-- XAI Inspector explaining why the model flagged an alert
-- Block IP and false positive actions
-
-### Settings (4 Tabs)
-1. **General**: System preferences and display options
-2. **Alerts & Detection**: Sensitivity slider, thresholds, auto-response
-3. **Notifications**: Email, Slack, webhook configurations
-4. **Integrations**: SIEM, ticketing, and external service connections
+- **Overview:** what is attacking now, traffic lanes by attack type, model results, latest scans
+- **Alerts:** live attacks, details, blocking, false positives and the action history
+- **Detections:** every judged flow, confidence chart, model results, filters and export
+- **Scans:** start scans, read reports by port, explain CVEs, manage firewall rules
+- **Assistant:** saved chats; the Ask panel opens the same chat on any page
+- **Settings:** colours, clock, time zone, account and server status
 
 ## Responsive Breakpoints
 

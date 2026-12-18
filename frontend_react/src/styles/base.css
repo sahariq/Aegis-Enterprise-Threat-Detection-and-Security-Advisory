@@ -69,7 +69,7 @@ select.input { width: auto; }
 .table { width: 100%; border-collapse: collapse; }
 .table th { padding: 0 var(--space-4) var(--space-2) 0; text-align: left; font-weight: 400; color: var(--ink-soft); white-space: nowrap; }
 .table td { padding: var(--space-2) var(--space-4) var(--space-2) 0; vertical-align: baseline; }
-.table-scroll { overflow-x: auto; }
+.table-scroll { position: relative; overflow-x: auto; }
 
 .page { display: grid; gap: var(--space-7); padding: var(--space-6) var(--gutter) var(--space-8); }
 .page > * { min-width: 0; }

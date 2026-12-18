@@ -30,6 +30,8 @@ export type StreamAlert = IdsAlert & {
   anomalyScore: number;
   attackTypeResolved: string;
   topFeatures: StreamFeature[];
+  sourcePort?: number;
+  destPort?: number;
   modelType?: string;
   modelSignals: ModelSignals;
 };
@@ -53,6 +55,8 @@ type RawPrediction = {
   anomaly_score?: number;
   src_ip?: string;
   dst_ip?: string;
+  src_port?: number;
+  dst_port?: number;
   protocol?: string;
   model_type?: string;
   dl_confidence?: number;
@@ -395,6 +399,8 @@ function toStreamAlert(item: RawPrediction): StreamAlert | null {
     destIp: item.dst_ip,
     src_ip: item.src_ip,
     dst_ip: item.dst_ip,
+    sourcePort: item.src_port,
+    destPort: item.dst_port,
     protocol: item.protocol,
     modelType: item.model_type,
     modelSignals: {
