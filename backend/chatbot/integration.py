@@ -6,6 +6,8 @@ from typing import Any, Dict, List, Optional
 import asyncio
 import aiohttp
 
+from backend.auth import internal_headers
+
 # IDS Imports (direct)
 try:
     from backend.ids.mock_alert_generator import get_alert_generator
@@ -22,19 +24,7 @@ except ImportError as e:
     PENTEST_IMPORT_AVAILABLE = False
     logging.debug(f"Pentest direct import not available: {e}")
 
-# Try to import RiskScorer
-try:
-    from backend.pentest.risk_scorer import RiskScorer
-except ImportError as e:
-    # Create a mock RiskScorer if not available
-    class RiskScorer:
-        @staticmethod
-        def calculate(vuln):
-            # Simple mock risk calculation
-            if hasattr(vuln, 'cvss_score') and vuln.cvss_score:
-                return float(vuln.cvss_score)
-            return 5.0
-    logging.debug(f"RiskScorer not available, using mock: {e}")
+from backend.pentest.matcher import RiskScorer
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +53,7 @@ class IDSIntegrator:
                 return self.alert_gen is not None
             else:
                 import requests
-                response = requests.get(f"{self.api_url}/health", timeout=2)
+                response = requests.get(f"{self.api_url}/health", headers=internal_headers(), timeout=2)
                 return response.status_code == 200
         except Exception as e:
             logger.warning(f"IDS connection check failed: {e}")
@@ -87,7 +77,7 @@ class IDSIntegrator:
         
         # Fallback to HTTP
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=internal_headers()) as session:
                 async with session.get(f"{self.api_url}/alerts?limit={limit}", timeout=5) as resp:
                     if resp.status == 200:
                         return await resp.json()
@@ -115,7 +105,7 @@ class IDSIntegrator:
         
         # Fallback to HTTP
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=internal_headers()) as session:
                 async with session.get(f"{self.api_url}/stats", timeout=5) as resp:
                     if resp.status == 200:
                         return await resp.json()
@@ -139,7 +129,7 @@ class IDSIntegrator:
         
         # Fallback to HTTP
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=internal_headers()) as session:
                 async with session.post(f"{self.api_url}/alerts/clear", timeout=5) as resp:
                     return resp.status == 200
         except Exception as e:
@@ -173,7 +163,7 @@ class PentestIntegrator:
                 return self.matcher is not None
             else:
                 import requests
-                response = requests.get(f"{self.api_url}/health", timeout=2)
+                response = requests.get(f"{self.api_url}/health", headers=internal_headers(), timeout=2)
                 return response.status_code == 200
         except Exception as e:
             logger.warning(f"Pentest connection check failed: {e}")
@@ -262,7 +252,7 @@ class PentestIntegrator:
         
         # Fallback to HTTP
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=internal_headers()) as session:
                 payload = {"target": target, "scan_type": scan_type}
                 async with session.post(f"{self.api_url}/scan", json=payload, timeout=30) as resp:
                     if resp.status == 200:
@@ -310,7 +300,7 @@ class PentestIntegrator:
         
         # Fallback to HTTP
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=internal_headers()) as session:
                 async with session.get(f"{self.api_url}/results/{scan_id}", timeout=10) as resp:
                     if resp.status == 200:
                         return await resp.json()
@@ -332,7 +322,7 @@ class PentestIntegrator:
         
         # Fallback to HTTP
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=internal_headers()) as session:
                 async with session.get(f"{self.api_url}/history", timeout=10) as resp:
                     if resp.status == 200:
                         history = await resp.json()
@@ -349,7 +339,7 @@ class PentestIntegrator:
     async def get_scan_status(self, scan_id: str) -> Dict[str, Any]:
         """Get status of a specific scan"""
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(headers=internal_headers()) as session:
                 async with session.get(f"{self.api_url}/status/{scan_id}", timeout=5) as resp:
                     if resp.status == 200:
                         return await resp.json()

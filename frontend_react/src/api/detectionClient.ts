@@ -1,7 +1,10 @@
 // src/api/detectionClient.ts
 // API client for real-time ML detection endpoints
 
-const API_BASE_URL = import.meta.env.VITE_AEGIS_API_BASE_URL || "http://localhost:8000";
+import { wsUrl } from "../utils/wsUrl";
+
+// Same-origin: nginx (Docker) or the Vite dev server forwards to the backend.
+const API_BASE_URL = "";
 
 export interface Detection {
   id: string;
@@ -141,8 +144,7 @@ export function connectLiveDetectionWebSocket(
   onError?: (error: Event) => void,
   onClose?: () => void
 ): WebSocket {
-  const wsUrl = API_BASE_URL.replace("http", "ws");
-  const ws = new WebSocket(`${wsUrl}/ws/detection/live`);
+  const ws = new WebSocket(wsUrl("/ws/detection/live"));
   
   ws.onmessage = (event) => {
     try {

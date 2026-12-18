@@ -1,3 +1,4 @@
+import { wsUrl as liveDetectionUrl } from "../utils/wsUrl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { IdsAlert } from "../types/idsAlert";
 
@@ -95,7 +96,7 @@ type UseIDSStreamOptions = {
   };
 };
 
-const DEFAULT_WS_URL = import.meta.env.VITE_IDS_WS_URL || "ws://localhost:8000/ws/detection/live";
+const DEFAULT_WS_URL = liveDetectionUrl("/ws/detection/live");
 const DEFAULT_CAPTURE_INTERFACE = import.meta.env.VITE_CAPTURE_INTERFACE || "eth0";
 const DEFAULT_MAX_ALERTS = 150;
 const DEFAULT_INCOMING_QUEUE_LIMIT = 3000;

@@ -44,7 +44,7 @@ Browser (React + Vite)
         |
     Nginx :80
         |
-   FastAPI :8000  <--  MongoDB (auth)
+   FastAPI :8000  <--  SQLite (accounts)
         |
    +---------+-----------+
    |         |           |
@@ -55,7 +55,7 @@ Browser (React + Vite)
  (joblib)  (Docker)
 ```
 
-All services run as Docker containers orchestrated by `docker-compose.yml`. The frontend is served by Nginx which proxies `/api/` to the FastAPI backend and `/auth/` to the Node.js auth service.
+All services run as Docker containers orchestrated by `docker-compose.yml`. The frontend is served by Nginx which proxies `/api/` and `/ws/` to the FastAPI backend. The backend also handles login.
 
 ---
 
@@ -96,37 +96,39 @@ All services run as Docker containers orchestrated by `docker-compose.yml`. The 
 | Docker      | 24+      | Required for all services                  |
 | Docker Compose | v2+   | Included with Docker Desktop               |
 | Node.js     | 20+      | Only needed for local frontend development |
-| Python      | 3.10+    | Only needed for local backend development  |
+| Python      | 3.12     | Only needed for local backend development  |
 
 ---
 
 ## Environment Configuration
 
-The repository does not include `.env` files. You must create them before running the project.
-
-### Root `.env`
-
-Copy `.env.example` to `.env` and fill in your values:
+Aegis runs without any configuration. To change the defaults, copy the template and edit it:
 
 ```bash
 cp .env.example .env
 ```
 
-Required variables:
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `MODE` | `static` | Alert source: `static`, `demo` or `live` |
+| `JWT_SECRET` | generated | Signs login sessions (32+ random characters) |
+| `AEGIS_ALLOW_SIGNUP` | `false` | Allow sign-ups after the first account |
+| `AEGIS_BIND` | `127.0.0.1` | Address Docker publishes the app on |
+| `AEGIS_DATA_DIR` | `data/` | Where accounts and runtime state are stored |
 
-```env
-# MongoDB — use your Atlas URI or leave defaults for local Docker MongoDB
-MONGO_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/aegis
+Docker Compose reads `.env`. Outside Docker, set these as normal environment variables.
 
-# JWT secret — generate a random 32+ character string
-JWT_SECRET=<your_secret_here>
-JWT_EXPIRE=7d
+### Accounts
 
-# Backend mode: static | demo | live
-MODE=static
+The first person to sign up owns the installation; after that, sign-up closes unless
+`AEGIS_ALLOW_SIGNUP=true`. Accounts are stored in `data/aegis.db` (the `aegis-data` volume in
+Docker). Every API route and WebSocket needs a login except `/` and `/api/health`.
 
-# CORS — add your frontend origin if deploying remotely
-CORS_ALLOWED_ORIGINS=http://localhost,http://localhost:80
+To reset a forgotten password:
+
+```bash
+python -m backend.auth reset-password you@example.com
+# In Docker: docker compose exec backend python -m backend.auth reset-password you@example.com
 ```
 
 ### Chatbot `.env`
@@ -158,16 +160,7 @@ OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=llama3
 ```
 
-At least one LLM provider must be configured. The system falls back through providers in order: Gemini → Groq → OpenAI → Ollama.
-
-### Auth Service `.env`
-
-The auth service reads from the root `.env`. No separate file is needed unless you want to override:
-
-```env
-PORT=5000
-NODE_ENV=production
-```
+Without a provider, the chatbot uses built-in answers. The system falls back through providers in order: Gemini → Groq → OpenAI → Ollama.
 
 ---
 
@@ -177,10 +170,10 @@ This is the recommended way to run the full system.
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/Areej-zeb/Aegis-Enterprise-Threat-Detection-and-Security-Advisory.git
+git clone https://github.com/sahariq/Aegis-Enterprise-Threat-Detection-and-Security-Advisory.git
 cd Aegis-Enterprise-Threat-Detection-and-Security-Advisory
 
-# 2. Create environment files (see Environment Configuration above)
+# 2. Optional: create environment files (see Environment Configuration above)
 cp .env.example .env
 cp backend/chatbot/.env.example backend/chatbot/.env
 # Edit both files with your values
@@ -192,7 +185,7 @@ docker compose up --build -d
 docker ps
 
 # 5. Open the application
-# http://localhost
+# http://localhost  (create your account on first visit)
 ```
 
 To stop:
@@ -215,7 +208,6 @@ docker compose up -d frontend
 | Frontend       | http://localhost             |
 | Backend API    | http://localhost:8000        |
 | API Docs       | http://localhost:8000/docs   |
-| Auth Service   | http://localhost:5000        |
 
 ---
 
@@ -226,6 +218,7 @@ For active development without Docker:
 ### Backend
 
 ```bash
+# Use Python 3.12. `START_AEGIS.bat` (Windows) or `start-aegis.sh` does all of this for you.
 # Create and activate virtual environment
 python -m venv venv
 venv\Scripts\activate        # Windows
@@ -239,7 +232,7 @@ set MODE=static              # Windows
 export MODE=static           # Linux/macOS
 
 # Start backend
-python -m uvicorn backend.ids.serve.app:app --host 0.0.0.0 --port 8000 --reload
+python -m uvicorn backend.ids.serve.app:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 ### Frontend
@@ -251,19 +244,12 @@ npm run dev
 # Runs at http://localhost:5173
 ```
 
-### Auth Service
+The Vite dev server forwards `/api` and `/ws` to `http://localhost:8000`.
+
+### Tests
 
 ```bash
-cd backend_auth
-npm install
-npm start
-# Runs at http://localhost:5000
-```
-
-Note: When running locally, update `VITE_AEGIS_API_BASE_URL` in `frontend_react/.env.local` to point to your local backend:
-
-```env
-VITE_AEGIS_API_BASE_URL=http://localhost:8000
+python -m pytest backend/tests
 ```
 
 ---
@@ -273,9 +259,10 @@ VITE_AEGIS_API_BASE_URL=http://localhost:8000
 ```
 AegisIDS/
 ├── backend/
+│   ├── auth.py             # Accounts, sessions and access control
 │   ├── chatbot/            # Module 3: Security advisory chatbot
 │   │   ├── advisor.py      # Intent detection, LLM integration, fallback responses
-│   │   ├── app.py          # FastAPI chatbot endpoints
+│   │   ├── api.py          # Chatbot endpoints
 │   │   ├── rag_engine.py   # RAG pipeline (requires sentence-transformers)
 │   │   └── .env.example    # Chatbot environment template
 │   ├── ids/
@@ -289,9 +276,9 @@ AegisIDS/
 │   │   ├── api.py          # Pentest endpoints (scan, firewall, advisor)
 │   │   ├── scanner_engine.py # Docker-based Nmap runner
 │   │   ├── matcher.py      # CVE vulnerability matching
-│   │   └── parsers.py      # Nmap XML parser
-│   └── vuln_data/          # CVE database and update pipeline
-├── backend_auth/           # Node.js authentication service (JWT + MongoDB)
+│   │   ├── parsers.py      # Nmap XML parser
+│   │   └── vuln_data/      # CVE database and update pipeline
+│   └── tests/              # Login, access control and validation tests
 ├── frontend_react/
 │   ├── src/
 │   │   ├── pages/          # Dashboard pages
@@ -309,7 +296,8 @@ AegisIDS/
 ├── evaluation/             # Model evaluation scripts (3 phases)
 ├── datasets/               # Processed training datasets
 ├── docker-compose.yml      # Production Docker Compose
-├── docker-compose.dev.yml  # Development Docker Compose
+├── docs/                   # IDS metrics and pentest module notes
+├── docker-compose.dev.yml  # Hot-reload overrides
 ├── Dockerfile.backend      # Backend container build
 ├── .env.example            # Root environment template
 └── requirements.txt        # Python dependencies

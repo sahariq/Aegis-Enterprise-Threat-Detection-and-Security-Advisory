@@ -10,13 +10,13 @@ This document covers how to set up the project for development, the conventions 
 
 - Docker Desktop 24+ (required for running the full stack)
 - Node.js 20+ (for frontend development)
-- Python 3.10+ (for backend development)
+- Python 3.12 (for backend development)
 - Git
 
 ### First-Time Setup
 
 ```bash
-git clone https://github.com/Areej-zeb/Aegis-Enterprise-Threat-Detection-and-Security-Advisory.git
+git clone https://github.com/sahariq/Aegis-Enterprise-Threat-Detection-and-Security-Advisory.git
 cd Aegis-Enterprise-Threat-Detection-and-Security-Advisory
 
 # Create environment files
@@ -24,7 +24,7 @@ cp .env.example .env
 cp backend/chatbot/.env.example backend/chatbot/.env
 
 # Edit .env and backend/chatbot/.env with your values
-# At minimum, set MONGO_URI (or use the default local MongoDB) and GEMINI_API_KEY
+# Both are optional; set GEMINI_API_KEY for AI-written chatbot answers
 ```
 
 See `README.md` for full environment variable documentation.
@@ -48,7 +48,7 @@ source venv/bin/activate   # or venv\Scripts\activate on Windows
 pip install -r requirements.txt
 
 export MODE=static
-python -m uvicorn backend.ids.serve.app:app --host 0.0.0.0 --port 8000 --reload
+python -m uvicorn backend.ids.serve.app:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 ### Frontend Only (local development)
@@ -60,11 +60,7 @@ npm run dev
 # Available at http://localhost:5173
 ```
 
-When running the frontend locally against a local backend, create `frontend_react/.env.local`:
-
-```env
-VITE_AEGIS_API_BASE_URL=http://localhost:8000
-```
+The dev server forwards `/api` and `/ws` to `http://localhost:8000`.
 
 ---
 
@@ -72,6 +68,7 @@ VITE_AEGIS_API_BASE_URL=http://localhost:8000
 
 The codebase is split into three main areas:
 
+- `backend/auth.py` — accounts and access control; new routes need a login unless listed in `PUBLIC_PATHS`
 - `backend/ids/` — IDS engine, ML models, WebSocket streaming, SHAP explainability
 - `backend/pentest/` — Nmap scanner, CVE matching, firewall policy generation, LLM advisor
 - `backend/chatbot/` — Security advisory chatbot, intent detection, Gemini integration
@@ -87,7 +84,7 @@ The codebase is split into three main areas:
 - Use type hints on function signatures
 - Log with the module-level logger (`logger = logging.getLogger(__name__)`)
 - Never commit secrets or API keys — use environment variables loaded via `python-dotenv`
-- Pinned versions in `requirements.txt` (`scikit-learn==1.4.2`) must not be changed without retraining models
+- Pinned versions in `requirements.txt` (`scikit-learn==1.7.2`) must not be changed without retraining models
 
 ### TypeScript / React
 
@@ -112,7 +109,7 @@ refactor: code restructuring without behavior change
 
 ## Environment Files
 
-The following `.env` files are required and are excluded from version control:
+The following `.env` files are optional and are excluded from version control:
 
 | File                        | Template                         | Purpose                          |
 |-----------------------------|----------------------------------|----------------------------------|
@@ -151,7 +148,7 @@ The chatbot intent system is in `backend/chatbot/advisor.py`:
 
 1. Create a feature branch from `main`: `git checkout -b feature/your-feature`
 2. Make your changes and test locally
-3. Run a build check: `npm run build` in `frontend_react/`
+3. Run `python -m pytest backend/tests`, and `npm run build` in `frontend_react/`
 4. Commit with a descriptive message
 5. Push and open a pull request against `main`
 

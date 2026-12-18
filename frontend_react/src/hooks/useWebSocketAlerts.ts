@@ -1,9 +1,9 @@
 // src/hooks/useWebSocketAlerts.ts
 
+import { wsUrl } from '../utils/wsUrl';
 import { useEffect, useRef, useCallback, useState } from 'react';
 import type { Alert } from '../api/aegisClient';
 
-const WS_BASE_URL = import.meta.env.VITE_AEGIS_WS_BASE_URL || 'ws://localhost:8000';
 const IS_DEV = import.meta.env.DEV === true;
 
 interface UseWebSocketAlertsOptions {
@@ -25,7 +25,7 @@ interface UseWebSocketAlertsReturn {
 
 /**
  * Custom hook for WebSocket connection to receive real-time alerts
- * from the Aegis IDS backend at ws://localhost:8000/ws/alerts
+ * from the Aegis IDS backend at /ws/detection/live
  */
 export function useWebSocketAlerts(
   options: UseWebSocketAlertsOptions = {}
@@ -70,10 +70,10 @@ export function useWebSocketAlerts(
 
     try {
       // Use /ws/detection/live for real ML model predictions
-      const wsUrl = `${WS_BASE_URL}/ws/detection/live`;
-      if (IS_DEV) console.log('[WebSocket] Connecting to ML detection stream:', wsUrl);
+      const url = wsUrl('/ws/detection/live');
+      if (IS_DEV) console.log('[WebSocket] Connecting to ML detection stream:', url);
       
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(url);
       wsRef.current = ws;
 
       ws.onopen = () => {

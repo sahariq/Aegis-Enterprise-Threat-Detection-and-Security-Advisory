@@ -15,7 +15,7 @@ import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split
 
-from ids.schemas import FEATURES, LABELS
+from backend.ids.schemas import FEATURES, LABELS
 
 
 def load_alert_seed():

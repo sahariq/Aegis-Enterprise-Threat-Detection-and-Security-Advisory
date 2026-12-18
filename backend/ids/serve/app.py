@@ -1,4 +1,5 @@
 import asyncio
+import ipaddress
 import json
 import os
 import subprocess
@@ -16,14 +17,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 from pydantic import BaseModel
 
-# local imports
-import sys
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-from ids.models import models  # ModelRegistry instance
-from ids.loaders import load_alert_seed
-from ids.simulate_flows import random_flow  # for demo mode
-from ids.serve.detection_service import detection_service
-from ids.serve.logger_config import get_audit_logger, get_error_logger, get_system_logger, log_with_extra
+from backend import auth
+from backend.chatbot.api import router as chatbot_router
+from backend.ids.loaders import load_alert_seed
+from backend.ids.mock_mode_controller import MockModeController
+from backend.ids.models import models  # ModelRegistry instance
+from backend.ids.serve import analytics_api
+from backend.ids.serve.detection_service import detection_service
+from backend.ids.serve.logger_config import get_audit_logger, get_error_logger, get_system_logger, log_with_extra
+from backend.ids.serve.mock_mode_router import router as mock_mode_router, set_mock_controller
+from backend.ids.simulate_flows import random_flow  # for demo mode
+from backend.pentest.api import router as pentest_router
 
 # Initialize loggers
 audit_logger = get_audit_logger()
@@ -31,54 +35,29 @@ error_logger = get_error_logger()
 system_logger = get_system_logger()
 secure_random = SystemRandom()
 
-# Import pentest router
-from pentest.api import router as pentest_router
-
-# Import mock mode router
-from backend.ids.serve.mock_mode_router import router as mock_mode_router
-
-# Import mock mode controller
-from ids.mock_mode_controller import MockModeController
-
-# Import chatbot router (Phase 5)
-try:
-    from backend.chatbot.api import router as chatbot_router
-except Exception:
-    # Fallback: some chatbot packages expose a FastAPI app at backend.chatbot.app
-    try:
-        from backend.chatbot.app import app as chatbot_app
-        chatbot_router = chatbot_app.router
-    except Exception:
-        # Final fallback: create an empty APIRouter to avoid import errors
-        from fastapi import APIRouter
-        chatbot_router = APIRouter()
-
 # ---------------------------------------------------------------------
 # App setup
 # ---------------------------------------------------------------------
 app = FastAPI(title="Aegis IDS Mock Service", version="0.2.0")
 
-# Include routers
+app.include_router(auth.router)
 app.include_router(pentest_router)
 app.include_router(mock_mode_router)
-
-# Import and include Mock Auth router
-from backend.ids.serve.mock_auth import router as auth_router
-app.include_router(auth_router)
-
-# Include chatbot router
+app.include_router(analytics_api.router)
 app.include_router(chatbot_router)
 
-# Allow both Streamlit (8501) and Vite/React (5173, 5174, 80) by default
+# Vite dev server (5173, 5174) and nginx (80)
 default_origins = [
     "http://localhost",
     "http://localhost:80",
     "http://localhost:5173",
     "http://localhost:5174",
-    "http://localhost:8501"
 ]
 env_origins = os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
 origins = list(set(default_origins + [o.strip() for o in env_origins if o.strip()]))
+
+# Added before CORS so that CORS wraps it and 401 responses stay readable.
+app.add_middleware(auth.AuthMiddleware, allowed_origins=origins)
 
 app.add_middleware(
     CORSMiddleware,
@@ -134,6 +113,8 @@ async def log_requests(request: Request, call_next):
 
 @app.on_event("startup")
 async def load_mock_and_models():
+    auth.check_configuration()
+
     system_logger.info("[Startup] Loading detection models...")
     try:
         models.load_models()
@@ -155,7 +136,6 @@ async def load_mock_and_models():
     
     # Initialize mock mode controller
     mock_controller = MockModeController(model_registry=models)
-    from ids.serve.mock_mode_router import set_mock_controller
     set_mock_controller(mock_controller)
     app.state.mock_controller = mock_controller
     
@@ -221,7 +201,7 @@ def _get_actions_state_file() -> Path:
     configured_path = os.getenv("IDS_ACTIONS_STATE_FILE")
     if configured_path:
         return Path(configured_path)
-    return Path(__file__).resolve().parents[3] / "seed" / "ids_runtime_actions.json"
+    return auth.data_dir() / "ids_runtime_actions.json"
 
 
 ACTIONS_STATE_FILE = _get_actions_state_file()
@@ -502,9 +482,10 @@ def get_stats():
 @app.post("/api/ids/actions/block-ip", response_model=ActionResponse)
 def block_ip_action(request: BlockIpRequest):
     """Register a source IP as blocked for IDS alert suppression and mitigation tracking."""
-    ip = request.ip.strip()
-    if not ip:
-        raise HTTPException(status_code=400, detail="IP is required")
+    try:
+        ip = str(ipaddress.ip_address(request.ip.strip()))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="A valid IP address is required")
 
     action = {
         "id": f"act-{uuid4()}",
@@ -696,6 +677,8 @@ def get_live_detections(
         attack_types = [attack_type]
     
     detections = detection_service.generate_detections(num_flows=n, attack_types=attack_types)
+    for detection in detections:
+        analytics_api.record_alert(detection)
     metrics = detection_service.get_metrics()
     
     return {
@@ -947,6 +930,7 @@ async def ws_live_detection(websocket: WebSocket):
             if detections:
                 detection = detections[0]
                 if not _is_ip_blocked(_extract_source_ip(detection)):
+                    analytics_api.record_alert(detection)
                     await websocket.send_text(json.dumps(detection))
             
             # Wait before next detection (adjustable rate)
@@ -985,6 +969,7 @@ async def ws_alerts(websocket: WebSocket):
                                 if line.strip():
                                     alert = json.loads(line.strip())
                                     if not _is_ip_blocked(_extract_source_ip(alert)):
+                                        analytics_api.record_alert(alert)
                                         await websocket.send_text(json.dumps(alert))
                     except Exception:
                         error_logger.warning("Failed to read/parse live alerts stream chunk")
@@ -995,6 +980,7 @@ async def ws_alerts(websocket: WebSocket):
             while True:
                 alert = random_flow()
                 if not _is_ip_blocked(_extract_source_ip(alert)):
+                    analytics_api.record_alert(alert)
                     await websocket.send_text(json.dumps(alert))
                 await asyncio.sleep(secure_random.uniform(1.0, 2.5))
 
@@ -1006,6 +992,7 @@ async def ws_alerts(websocket: WebSocket):
                 for alert in ALERTS:
                     alert["timestamp"] = datetime.utcnow().isoformat() + "Z"
                     if not _is_ip_blocked(_extract_source_ip(alert)):
+                        analytics_api.record_alert(alert)
                         await websocket.send_text(json.dumps(alert))
                     await asyncio.sleep(1.5)
     except WebSocketDisconnect:

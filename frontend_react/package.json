@@ -12,7 +12,6 @@
   "dependencies": {
     "@vercel/analytics": "^1.6.1",
     "lucide-react": "^0.554.0",
-    "mongodb": "^7.0.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-router-dom": "^7.9.6",

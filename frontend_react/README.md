@@ -5,9 +5,8 @@ A modern, responsive security dashboard for the Aegis Intrusion Detection System
 ## Features
 
 ### 🔐 Authentication
-- **Real User Authentication**: MongoDB-backed user registration and login
-- **Secure Password Storage**: Bcrypt hashing with 12 salt rounds
-- **JWT Tokens**: 7-day expiration with Bearer token authentication
+- **Accounts**: Sign-up and login handled by the Aegis backend
+- **Sessions**: 7-day HttpOnly cookie, never readable by page scripts
 - **Protected Routes**: Dashboard access requires valid authentication
 - **User Management**: Logout functionality and session handling
 
@@ -51,13 +50,8 @@ A modern, responsive security dashboard for the Aegis Intrusion Detection System
 ## Getting Started
 
 ### Prerequisites
-- Node.js 16+ and npm
-- MongoDB (local or Atlas) - **Required for authentication**
-- Aegis Backend API (optional - falls back to mock data)
-
-### Quick Start
-
-**For complete setup with authentication, see [QUICKSTART.md](../QUICKSTART.md) in the root directory.**
+- Node.js 20+ and npm
+- The Aegis backend running on port 8000 (see the [main README](../README.md))
 
 ### Installation
 
@@ -66,53 +60,24 @@ A modern, responsive security dashboard for the Aegis Intrusion Detection System
    npm install
    ```
 
-2. **Configure API**
-   
-   The `.env.local` file should already contain:
-   ```env
-   VITE_AEGIS_API_BASE_URL=http://localhost:8000
-   ```
-   
-   This points to the authentication backend. Make sure the auth backend is running (see below).
+2. **Start the backend** on port 8000. The dev server forwards `/api` and `/ws` to it; set `VITE_PROXY_TARGET` to use another address.
 
-3. **Start the auth backend** (Required)
-   
-   In a separate terminal:
-   ```bash
-   cd ../auth-backend
-   npm install
-   npm run dev
-   ```
-   
-   See [auth-backend/README.md](../auth-backend/README.md) for detailed backend setup.
-
-4. **Start development server**
+3. **Start development server**
    ```bash
    npm run dev
    ```
    
    The application will be available at `http://localhost:5173`
 
-5. **Create an account**
+4. **Create an account**
    - Navigate to http://localhost:5173
    - Click "Create one" to register
    - Login with your credentials
 
-6. **Build for production**
+5. **Build for production**
    ```bash
    npm run build
    ```
-
-### Authentication
-
-The dashboard now uses **real authentication** with MongoDB:
-- User registration with email/password
-- Secure password hashing (bcrypt)
-- JWT-based authentication
-- Protected routes
-- Logout functionality
-
-**No more dummy login!** You must create an account to access the dashboard.
 
 ## Project Structure
 

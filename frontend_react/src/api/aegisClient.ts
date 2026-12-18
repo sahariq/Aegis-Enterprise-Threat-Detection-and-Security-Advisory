@@ -1,7 +1,7 @@
 // src/api/aegisClient.ts
 
 const API_BASE_URL =
-  import.meta.env.VITE_AEGIS_API_BASE_URL || ""; // Default to relative path for Docker/Nginx proxy
+  ""; // Same-origin, so the session cookie is sent
 
 // Helper: resolve a path against API_BASE_URL or current origin
 function resolveApiUrl(path: string): URL {

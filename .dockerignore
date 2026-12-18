@@ -11,3 +11,4 @@ artifacts/bandit_report.json
 archive/
 frontend_react/
 evaluation/
+data/

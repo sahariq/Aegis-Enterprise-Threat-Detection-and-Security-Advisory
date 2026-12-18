@@ -94,15 +94,6 @@ function LoginPage() {
             icon={lockIcon}
             required
           />
-          <div className="aegis-forgot-row">
-            <button
-              type="button"
-              className="aegis-link aegis-forgot-link"
-              onClick={() => navigate("/forgot-password")}
-            >
-              Forgot your password?
-            </button>
-          </div>
         </FormField>
 
         <PrimaryButton type="submit" disabled={!canSubmit}>

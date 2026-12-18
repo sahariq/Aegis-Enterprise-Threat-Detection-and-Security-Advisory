@@ -1,178 +1,100 @@
 """
 Analytics API Endpoints
-Provides real-time analytics data for the dashboard.
+Summarises the alerts this server has sent to dashboards since it started.
 """
 
-from fastapi import APIRouter, Query
-from datetime import datetime, timedelta
-from typing import Optional
-from .analytics_service import get_analytics_service
+from collections import deque
+from datetime import datetime, timedelta, timezone
+from typing import Any, Deque, Dict, List, Optional, Tuple
+
+from fastapi import APIRouter, HTTPException, Query
+
+from .analytics_service import AnalyticsService
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
-# Mock alerts data (in production, this would come from database)
-MOCK_ALERTS = []
+_alerts: Deque[Dict[str, Any]] = deque(maxlen=20_000)
 
-def update_mock_alerts(alerts):
-    """Update mock alerts"""
-    global MOCK_ALERTS
-    MOCK_ALERTS = alerts
+
+def _parse_time(value: str) -> datetime:
+    """Parse an ISO timestamp as UTC. Detections carry local time with no offset."""
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def record_alert(alert: Dict[str, Any]) -> None:
+    """Keep the fields analytics needs, under the names AnalyticsService expects."""
+    if str(alert.get("label", "")).upper() == "BENIGN":
+        return
+    try:
+        timestamp = _parse_time(alert["timestamp"])
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return
+    _alerts.append(
+        {
+            "timestamp": timestamp.isoformat(),
+            "severity": str(alert.get("severity", "info")).lower(),
+            "attack_type": alert.get("attack_type") or alert.get("type") or alert.get("label") or "Unknown",
+            "source_ip": alert.get("src_ip") or alert.get("source_ip") or alert.get("sourceIp") or "Unknown",
+            "confidence": alert.get("confidence", alert.get("score", 0)),
+        }
+    )
+
+
+def _window(from_time: Optional[str], to_time: Optional[str]) -> Tuple[datetime, datetime]:
+    try:
+        end = _parse_time(to_time) if to_time else datetime.now(timezone.utc)
+        start = _parse_time(from_time) if from_time else end - timedelta(hours=1)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Times must be in ISO 8601 format")
+    if not timedelta(0) <= end - start <= timedelta(days=31):
+        raise HTTPException(status_code=400, detail="Time range must be between 0 and 31 days")
+    return start, end
+
+
+def _respond(data: Any) -> Dict[str, Any]:
+    return {"status": "success", "data": data, "timestamp": datetime.now(timezone.utc).isoformat()}
+
+
+def _select(start: datetime, end: datetime) -> Tuple[AnalyticsService, List[Dict[str, Any]]]:
+    service = AnalyticsService(list(_alerts))
+    return service, service._filter_by_time(start, end)
 
 
 @router.get("/summary")
-async def get_analytics_summary(
-    from_time: Optional[str] = Query(None),
-    to_time: Optional[str] = Query(None),
-):
-    """Get analytics summary for time range"""
-    try:
-        # Parse time range
-        if not from_time or not to_time:
-            to_time_dt = datetime.utcnow()
-            from_time_dt = to_time_dt - timedelta(hours=1)
-        else:
-            from_time_dt = datetime.fromisoformat(from_time.replace('Z', '+00:00'))
-            to_time_dt = datetime.fromisoformat(to_time.replace('Z', '+00:00'))
-        
-        service = get_analytics_service(MOCK_ALERTS)
-        data = service.get_time_range_data(from_time_dt, to_time_dt)
-        
-        return {
-            "status": "success",
-            "data": data,
-            "timestamp": datetime.utcnow().isoformat()
-        }
-    except Exception as e:
-        return {
-            "status": "error",
-            "message": str(e),
-            "timestamp": datetime.utcnow().isoformat()
-        }
+def get_analytics_summary(from_time: Optional[str] = Query(None), to_time: Optional[str] = Query(None)):
+    """Everything the analytics dashboard shows for a time range."""
+    start, end = _window(from_time, to_time)
+    return _respond(AnalyticsService(list(_alerts)).get_time_range_data(start, end))
 
 
 @router.get("/timeline")
-async def get_timeline(
-    from_time: Optional[str] = Query(None),
-    to_time: Optional[str] = Query(None),
-):
-    """Get time-series alert data"""
-    try:
-        if not from_time or not to_time:
-            to_time_dt = datetime.utcnow()
-            from_time_dt = to_time_dt - timedelta(hours=1)
-        else:
-            from_time_dt = datetime.fromisoformat(from_time.replace('Z', '+00:00'))
-            to_time_dt = datetime.fromisoformat(to_time.replace('Z', '+00:00'))
-        
-        service = get_analytics_service(MOCK_ALERTS)
-        timeline = service._compute_timeline(
-            service._filter_by_time(from_time_dt, to_time_dt),
-            from_time_dt,
-            to_time_dt
-        )
-        
-        return {
-            "status": "success",
-            "data": timeline,
-            "timestamp": datetime.utcnow().isoformat()
-        }
-    except Exception as e:
-        return {
-            "status": "error",
-            "message": str(e),
-            "timestamp": datetime.utcnow().isoformat()
-        }
+def get_timeline(from_time: Optional[str] = Query(None), to_time: Optional[str] = Query(None)):
+    """Alert counts over time, by severity."""
+    start, end = _window(from_time, to_time)
+    service, alerts = _select(start, end)
+    return _respond(service._compute_timeline(alerts, start, end))
 
 
 @router.get("/attack-types")
-async def get_attack_types(
-    from_time: Optional[str] = Query(None),
-    to_time: Optional[str] = Query(None),
-):
-    """Get attack type distribution"""
-    try:
-        if not from_time or not to_time:
-            to_time_dt = datetime.utcnow()
-            from_time_dt = to_time_dt - timedelta(hours=1)
-        else:
-            from_time_dt = datetime.fromisoformat(from_time.replace('Z', '+00:00'))
-            to_time_dt = datetime.fromisoformat(to_time.replace('Z', '+00:00'))
-        
-        service = get_analytics_service(MOCK_ALERTS)
-        filtered = service._filter_by_time(from_time_dt, to_time_dt)
-        distribution = service._compute_attack_distribution(filtered)
-        
-        return {
-            "status": "success",
-            "data": distribution,
-            "timestamp": datetime.utcnow().isoformat()
-        }
-    except Exception as e:
-        return {
-            "status": "error",
-            "message": str(e),
-            "timestamp": datetime.utcnow().isoformat()
-        }
+def get_attack_types(from_time: Optional[str] = Query(None), to_time: Optional[str] = Query(None)):
+    """Attack type distribution."""
+    service, alerts = _select(*_window(from_time, to_time))
+    return _respond(service._compute_attack_distribution(alerts))
 
 
 @router.get("/severity")
-async def get_severity_breakdown(
-    from_time: Optional[str] = Query(None),
-    to_time: Optional[str] = Query(None),
-):
-    """Get severity breakdown"""
-    try:
-        if not from_time or not to_time:
-            to_time_dt = datetime.utcnow()
-            from_time_dt = to_time_dt - timedelta(hours=1)
-        else:
-            from_time_dt = datetime.fromisoformat(from_time.replace('Z', '+00:00'))
-            to_time_dt = datetime.fromisoformat(to_time.replace('Z', '+00:00'))
-        
-        service = get_analytics_service(MOCK_ALERTS)
-        filtered = service._filter_by_time(from_time_dt, to_time_dt)
-        breakdown = service._compute_severity_breakdown(filtered)
-        
-        return {
-            "status": "success",
-            "data": breakdown,
-            "timestamp": datetime.utcnow().isoformat()
-        }
-    except Exception as e:
-        return {
-            "status": "error",
-            "message": str(e),
-            "timestamp": datetime.utcnow().isoformat()
-        }
+def get_severity_breakdown(from_time: Optional[str] = Query(None), to_time: Optional[str] = Query(None)):
+    """Severity breakdown."""
+    service, alerts = _select(*_window(from_time, to_time))
+    return _respond(service._compute_severity_breakdown(alerts))
 
 
 @router.get("/top-talkers")
-async def get_top_talkers(
+def get_top_talkers(
     limit: int = Query(10, ge=1, le=100),
     from_time: Optional[str] = Query(None),
     to_time: Optional[str] = Query(None),
 ):
-    """Get top source IPs"""
-    try:
-        if not from_time or not to_time:
-            to_time_dt = datetime.utcnow()
-            from_time_dt = to_time_dt - timedelta(hours=1)
-        else:
-            from_time_dt = datetime.fromisoformat(from_time.replace('Z', '+00:00'))
-            to_time_dt = datetime.fromisoformat(to_time.replace('Z', '+00:00'))
-        
-        service = get_analytics_service(MOCK_ALERTS)
-        filtered = service._filter_by_time(from_time_dt, to_time_dt)
-        talkers = service._compute_top_talkers(filtered, limit)
-        
-        return {
-            "status": "success",
-            "data": talkers,
-            "timestamp": datetime.utcnow().isoformat()
-        }
-    except Exception as e:
-        return {
-            "status": "error",
-            "message": str(e),
-            "timestamp": datetime.utcnow().isoformat()
-        }
+    """Source IPs with the most alerts."""
+    service, alerts = _select(*_window(from_time, to_time))
+    return _respond(service._compute_top_talkers(alerts, limit))

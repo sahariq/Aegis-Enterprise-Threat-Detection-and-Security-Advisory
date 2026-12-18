@@ -1,61 +1,49 @@
-# ==============================================================================
-# Aegis IDS - Python Dependencies
-# ==============================================================================
-# 
-# Install all dependencies:
-#   pip install -r requirements.txt
-# ==============================================================================
+# Aegis Python dependencies:  pip install -r requirements.txt
 
-# Core Web Frameworks
-# ------------------------------------------------------------------------------
-fastapi>=0.118.0
-uvicorn[standard]>=0.30.0
+# Web
+fastapi==0.118.3
+uvicorn[standard]==0.37.0
 python-multipart>=0.0.6
-
-# Data Processing & Analysis
-# ------------------------------------------------------------------------------
-pandas>=2.0.0
-numpy>=1.24.0
-
-# Machine Learning (PINNED for model compatibility)
-# ------------------------------------------------------------------------------
-scikit-learn==1.4.2
-joblib==1.4.2
-xgboost>=2.0.0
-shap>=0.45.0
-imbalanced-learn>=0.11.0  # SMOTE for class imbalance
-pyarrow>=14.0.0           # Parquet file support
-lime>=0.2.0.1             # For explainable AI (LIME)
-
-# Visualization
-# ------------------------------------------------------------------------------
-plotly>=5.18.0
-
-# HTTP & API
-# ------------------------------------------------------------------------------
+pydantic>=2.5.0
+PyJWT>=2.10
 requests>=2.31.0
-websockets>=12.0
 httpx>=0.25.0
-
-# Utilities
-# ------------------------------------------------------------------------------
+aiohttp>=3.8.0
+websockets==15.0.1
 python-dotenv>=1.0.0
 pyyaml>=6.0
+
+# Machine learning. scikit-learn must match the version the files in artifacts/
+# were saved with; change it only when retraining.
+scikit-learn==1.7.2
+joblib==1.5.2
+xgboost==3.0.5
+pandas==2.3.3
+numpy==2.3.3
+pyarrow>=14.0.0
+shap==0.48.0
+lime>=0.2.0.1
+tqdm>=4.66
+
+# Training and evaluation scripts
+imbalanced-learn>=0.11.0
+plotly>=5.18.0
+
+# Pentest scanner
+docker>=6.0.0
 defusedxml>=0.7.1
-pydantic>=2.5.0
-python-jose[cryptography]>=3.3.0
 mitreattack-python>=1.0.0
 
-# Docker SDK for Python (used by pentest scanner to interact with host daemon via socket)
-docker>=6.0.0
-
-# AI & Chatbot (Phase 5) - TEMPORARILY DISABLED
-# Uncomment when chatbot module is re-enabled
-# ------------------------------------------------------------------------------
+# Chatbot and knowledge base
 langchain-core
 langchain-openai
 openai
 chromadb>=0.4.22
-tiktoken>=0.5.2
 sentence-transformers>=2.2.2
-aiohttp>=3.8.0
+tiktoken>=0.5.2
+pypdf>=3.13.0
+python-docx>=0.8.11
+
+# Tests
+pytest>=8.0
+pytest-asyncio>=0.24

@@ -10,7 +10,7 @@ import CheckboxWithText from "../components/form/CheckboxWithText.jsx";
 import PasswordStrengthBar from "../components/feedback/PasswordStrengthBar.jsx";
 import MatchLabel from "../components/feedback/MatchLabel.jsx";
 import PrimaryButton from "../components/buttons/PrimaryButton.jsx";
-import authService from "../utils/authService.js";
+import { useAuth } from "../context/AuthContext.tsx";
 
 function getPasswordScore(password) {
   let score = 0;
@@ -30,9 +30,9 @@ function SignUpPage() {
     accepted: false,
   });
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const { register } = useAuth();
 
   const passwordScore = useMemo(
     () => getPasswordScore(form.password),
@@ -50,38 +50,20 @@ function SignUpPage() {
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
-    // Clear error and success when user starts typing
+    // Clear error when user starts typing
     if (error) setError("");
-    if (success) setSuccess("");
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
-    setSuccess("");
     setLoading(true);
 
     try {
-      const result = await authService.register(form.name, form.email, form.password);
-      
-      if (result.success) {
-        // Registration successful, show success message and redirect to login
-        setSuccess("Account created successfully! Redirecting to login...");
-        // Clear the token since we want them to login manually
-        authService.logout();
-        // Redirect to login after 1.5 seconds
-        setTimeout(() => {
-          navigate("/login");
-        }, 1500);
-      } else {
-        // Registration failed, show backend error message
-        setError(result.error);
-        setLoading(false);
-      }
+      await register(form.name, form.email, form.password);
+      navigate("/dashboard", { replace: true });
     } catch (err) {
-      // Unexpected error
-      setError("Unable to reach the server. Please try again.");
-      console.error("Registration error:", err);
+      setError(err instanceof Error ? err.message : "Registration failed. Please try again.");
       setLoading(false);
     }
   }
@@ -123,19 +105,6 @@ function SignUpPage() {
             fontSize: "14px"
           }}>
             {error}
-          </div>
-        )}
-        {success && (
-          <div style={{
-            padding: "12px",
-            marginBottom: "16px",
-            backgroundColor: "rgba(34, 197, 94, 0.1)",
-            border: "1px solid rgba(34, 197, 94, 0.3)",
-            borderRadius: "8px",
-            color: "#22c55e",
-            fontSize: "14px"
-          }}>
-            {success}
           </div>
         )}
         <FormField label="Name">

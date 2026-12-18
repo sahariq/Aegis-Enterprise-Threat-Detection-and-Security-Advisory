@@ -11,83 +11,72 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** POST credentials. The server answers with an HttpOnly session cookie. */
+async function submitCredentials(path: string, body: Record<string, string>): Promise<User> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Unable to reach the server. Please try again.');
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.user) {
+    throw new Error(data?.message || `Server error: ${response.status} ${response.statusText}`);
+  }
+  return data.user;
+}
+
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  // True only while checking for an existing session on first load.
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check if user is already logged in
-    const token = localStorage.getItem('authToken');
-    if (token) {
-      // Verify token and load user
-      setUser(JSON.parse(localStorage.getItem('user') || 'null'));
+    // Left behind by earlier versions, which kept the token where scripts could read it.
+    try {
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('user');
+    } catch {
+      // Storage can be unavailable in private windows.
     }
-    setIsLoading(false);
+
+    let cancelled = false;
+    fetch('/api/auth/me')
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null)
+      .then((data) => {
+        if (cancelled) return;
+        setUser(data?.user ?? null);
+        setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const login = async (email: string, password: string) => {
-    setIsLoading(true);
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      
-      let data;
-      try {
-        data = await response.json();
-      } catch (e) {
-        throw new Error(`Server error: ${response.status} ${response.statusText}`);
-      }
-      
-      if (!response.ok) throw new Error(data.message || 'Login failed');
-      localStorage.setItem('authToken', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-      setUser(data.user);
-    } catch (error) {
-      throw error;
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const logout = () => {
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('user');
-    setUser(null);
+    setUser(await submitCredentials('/api/auth/login', { email, password }));
   };
 
   const register = async (name: string, email: string, password: string) => {
-    setIsLoading(true);
+    setUser(await submitCredentials('/api/auth/signup', { name, email, password }));
+  };
+
+  const logout = async () => {
     try {
-      const response = await fetch('/api/auth/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password }),
-      });
-      
-      let data;
-      try {
-        data = await response.json();
-      } catch (e) {
-        throw new Error(`Server error: ${response.status} ${response.statusText}`);
-      }
-      
-      if (!response.ok) throw new Error(data.message || 'Registration failed');
-      localStorage.setItem('authToken', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-      setUser(data.user);
-    } catch (error) {
-      throw error;
+      await fetch('/api/auth/logout', { method: 'POST' });
     } finally {
-      setIsLoading(false);
+      setUser(null);
     }
   };
 

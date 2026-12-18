@@ -1,9 +1,8 @@
 import React, { useEffect } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, Outlet } from "react-router-dom";
 import "./index.css";
 import LoginPage from "./pages/LoginPage";
 import SignUpPage from "./pages/SignUpPage";
-import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import DashboardPage from "./pages/DashboardPage";
 import IDSPage from "./pages/IDSPage.tsx";
 import SettingsPage from "./pages/SettingsPage";
@@ -97,9 +96,8 @@ function useCursorGlow() {
   }, []);
 }
 
-function App() {
-  useCursorGlow();
-
+/** Live data for signed-in pages. Mounted after login because the API rejects anonymous requests. */
+function LiveData() {
   return (
     <AlertStoreProvider>
       <LiveDetectionProvider>
@@ -107,33 +105,42 @@ function App() {
       <ChatProvider>
       <RootDataProvider pollingInterval={3000}>
         <AlertTimeSeriesProvider>
-          <Routes>
-            {/* Public routes */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignUpPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-
-            {/* Protected routes */}
-            <Route element={<RequireAuth />}>
-              <Route path="/" element={<AppShell><DashboardPage /></AppShell>} />
-              <Route path="/dashboard" element={<AppShell><DashboardPage /></AppShell>} />
-              <Route path="/ml-detection" element={<AppShell><MLDetectionPage /></AppShell>} />
-              <Route path="/ids" element={<AppShell><IDSPage /></AppShell>} />
-              <Route path="/monitor" element={<Navigate to="/ids" replace />} />
-              <Route path="/settings" element={<AppShell><SettingsPage /></AppShell>} />
-              <Route path="/pentest" element={<AppShell><PentestPage /></AppShell>} />
-              <Route path="/chatbot" element={<AppShell><ChatbotPage /></AppShell>} />
-            </Route>
-
-            {/* Fallback */}
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
+          <Outlet />
         </AlertTimeSeriesProvider>
       </RootDataProvider>
       </ChatProvider>
       </IDSStreamProvider>
       </LiveDetectionProvider>
     </AlertStoreProvider>
+  );
+}
+
+function App() {
+  useCursorGlow();
+
+  return (
+    <Routes>
+      {/* Public routes */}
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignUpPage />} />
+
+      {/* Protected routes */}
+      <Route element={<RequireAuth />}>
+        <Route element={<LiveData />}>
+          <Route path="/" element={<AppShell><DashboardPage /></AppShell>} />
+          <Route path="/dashboard" element={<AppShell><DashboardPage /></AppShell>} />
+          <Route path="/ml-detection" element={<AppShell><MLDetectionPage /></AppShell>} />
+          <Route path="/ids" element={<AppShell><IDSPage /></AppShell>} />
+          <Route path="/monitor" element={<Navigate to="/ids" replace />} />
+          <Route path="/settings" element={<AppShell><SettingsPage /></AppShell>} />
+          <Route path="/pentest" element={<AppShell><PentestPage /></AppShell>} />
+          <Route path="/chatbot" element={<AppShell><ChatbotPage /></AppShell>} />
+        </Route>
+      </Route>
+
+      {/* Fallback */}
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
   );
 }
 

@@ -140,7 +140,7 @@ node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-package-lock.json
+
 yarn.lock
 .npm
 .eslintcache
@@ -250,3 +250,6 @@ archive/
 # Vite cache
 .vite/
 .kiro/
+
+# Runtime state: accounts, signing key, mitigation history
+/data/
