@@ -460,32 +460,15 @@ class DetectionService:
             start_idx = self.detection_indices[attack_type]
             dataset_size = len(dataset['X_test'])
             
-            for i in range(batch_size):
-                idx = (start_idx + i) % dataset_size
-                flow = dataset['X_test'].iloc[idx:idx+1]
+            # Score every row in one call; one call per row is about 100 times slower
+            indices = [(start_idx + i) % dataset_size for i in range(batch_size)]
+            flows = dataset['X_test'].iloc[indices].values
+            labels, confidences = self._predict_flows(model_dict, flows)
+            
+            for i, idx in enumerate(indices):
                 true_label = dataset['y_test'].iloc[idx]
-                
-                # Make prediction
-                model = model_dict['model']
-                flow_array = flow.values if hasattr(flow, 'values') else flow
-                
-                # Handle stacked binary+multiclass model (Kitsune)
-                if model_dict.get('type') == 'stacked_binary_multiclass':
-                    is_malicious, attack_types = model.predict(flow_array)
-                    stage1_proba, stage2_proba = model.predict_proba(flow_array)
-                    
-                    is_malicious = is_malicious[0]
-                    pred_label = attack_types[0]
-                    
-                    if is_malicious == 0:
-                        confidence = float(stage1_proba[0][0])
-                    else:
-                        confidence = float(max(stage2_proba[0]))
-                else:
-                    prediction = model.predict(flow_array)[0]
-                    probabilities = model.predict_proba(flow_array)[0]
-                    pred_label = model_dict['classes'][int(prediction)]
-                    confidence = float(max(probabilities))
+                pred_label = labels[i]
+                confidence = confidences[i]
                 
                 # Determine if benign (DoH has 3 classes, Kitsune has Benign class)
                 if attack_type == 'doh':
@@ -608,6 +591,20 @@ class DetectionService:
         except Exception as e:
             self.error_logger.error(f"Error in batch prediction for {attack_type}: {str(e)}", exc_info=True)
             return []
+    
+    @staticmethod
+    def _predict_flows(model_dict: Dict, flows: np.ndarray) -> tuple:
+        """Return the predicted label and confidence for each row."""
+        model = model_dict['model']
+        # Stacked binary+multiclass model (Kitsune)
+        if model_dict.get('type') == 'stacked_binary_multiclass':
+            is_malicious, labels = model.predict(flows)
+            stage1_proba, stage2_proba = model.predict_proba(flows)
+            confidences = np.where(is_malicious == 0, stage1_proba[:, 0], stage2_proba.max(axis=1))
+            return list(labels), [float(c) for c in confidences]
+        
+        labels = [model_dict['classes'][int(p)] for p in model.predict(flows)]
+        return labels, [float(c) for c in model.predict_proba(flows).max(axis=1)]
     
     def _ensure_cache_filled(self):
         """Ensure prediction cache is filled for all models."""
