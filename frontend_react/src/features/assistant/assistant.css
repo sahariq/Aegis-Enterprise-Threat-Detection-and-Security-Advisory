@@ -51,11 +51,11 @@
   padding: var(--space-3) 0 var(--space-4);
   background: var(--ground);
 }
-.asst-composer textarea { resize: none; max-height: 200px; line-height: 1.4; }
+.asst-composer textarea { resize: none; scrollbar-width: none; max-height: 200px; line-height: 1.4; }
 .asst-hint { grid-column: 1 / -1; font-size: var(--text-s); }
 
-.asst-chats { position: sticky; top: var(--space-5); display: grid; gap: var(--space-3); }
-.asst-chats ul { display: grid; gap: var(--space-2); }
+.asst-chats { position: sticky; top: var(--space-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.asst-chats ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .asst-chats li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
 .asst-chat-name {
   min-width: 0;

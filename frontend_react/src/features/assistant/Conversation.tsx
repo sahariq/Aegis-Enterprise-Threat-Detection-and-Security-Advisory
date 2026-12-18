@@ -82,7 +82,7 @@ export function Composer({ assistant, id }: { assistant: Assistant; id?: string 
     const el = field.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [text]);
 
   const submit = () => {
