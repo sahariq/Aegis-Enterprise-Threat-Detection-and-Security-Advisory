@@ -71,7 +71,7 @@ All services run as Docker containers orchestrated by `docker-compose.yml`. The 
 
 ### Pentest Scanner
 
-- Nmap runs inside an isolated Docker container (`aegis-nmap-scanner`)
+- Nmap runs without root; scans are limited to 256 addresses and two at a time
 - Scan modes: quick (top 100 ports), full (all ports + service detection), stealth (low-profile SYN)
 - Vulnerability matching against local CVE database (CISA KEV + NVD)
 - Phase 4: Dynamic firewall policy generation for vulnerable ports
@@ -124,7 +124,10 @@ The first person to sign up owns the installation; after that, sign-up closes un
 `AEGIS_ALLOW_SIGNUP=true`. Accounts are stored in `data/aegis.db` (the `aegis-data` volume in
 Docker). Every API route and WebSocket needs a login except `/` and `/api/health`.
 
-To reset a forgotten password:
+Aegis serves plain HTTP. Before opening it to a network with `AEGIS_BIND`, put it behind a proxy that
+adds HTTPS.
+
+To reset a forgotten password (this also logs out every session):
 
 ```bash
 python -m backend.auth reset-password you@example.com
@@ -255,7 +258,7 @@ AegisIDS/
 │   │       └── correlation.py      # IDS + Pentest correlation
 │   ├── pentest/
 │   │   ├── api.py          # Pentest endpoints (scan, firewall, advisor)
-│   │   ├── scanner_engine.py # Docker-based Nmap runner
+│   │   ├── scanner_engine.py # Nmap runner
 │   │   ├── matcher.py      # CVE vulnerability matching
 │   │   ├── parsers.py      # Nmap XML parser
 │   │   └── vuln_data/      # CVE database and update pipeline

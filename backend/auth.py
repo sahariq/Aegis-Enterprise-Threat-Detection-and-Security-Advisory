@@ -85,6 +85,7 @@ def _connect() -> sqlite3.Connection:
         )
         """
     )
+    connection.execute("CREATE TABLE IF NOT EXISTS revoked_tokens (id TEXT PRIMARY KEY, expires INTEGER NOT NULL)")
     return connection
 
 
@@ -205,12 +206,6 @@ def authenticate(email: str, password: str) -> Optional[Dict[str, Any]]:
     return _public(row) if row else None
 
 
-def get_user(user_id: str) -> Optional[Dict[str, Any]]:
-    with closing(_connect()) as connection:
-        row = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-    return _public(row) if row else None
-
-
 def set_password(email: str, password: str) -> bool:
     with closing(_connect()) as connection:
         cursor = connection.execute(
@@ -222,19 +217,51 @@ def set_password(email: str, password: str) -> bool:
 # ---------------------------------------------------------------------
 # Tokens
 # ---------------------------------------------------------------------
+def _password_tag(password_hash: str) -> str:
+    """Ties a session to the password it was opened with, so a new password ends it."""
+    return hmac.new(_secret().encode(), password_hash.encode(), hashlib.sha256).hexdigest()[:32]
+
+
 def create_token(subject: str, lifetime: int = SESSION_SECONDS) -> str:
     now = int(time.time())
-    return jwt.encode({"sub": subject, "iat": now, "exp": now + lifetime}, _secret(), algorithm=ALGORITHM)
+    claims = {"sub": subject, "iat": now, "exp": now + lifetime, "jti": uuid.uuid4().hex}
+    if subject != INTERNAL_SUBJECT:
+        with closing(_connect()) as connection:
+            row = connection.execute("SELECT password_hash FROM users WHERE id = ?", (subject,)).fetchone()
+        claims["pwd"] = _password_tag(row["password_hash"]) if row else ""
+    return jwt.encode(claims, _secret(), algorithm=ALGORITHM)
+
+
+def _claims(token: str) -> Optional[Dict[str, Any]]:
+    try:
+        return jwt.decode(token, _secret(), algorithms=[ALGORITHM], options={"require": ["sub", "exp", "jti"]})
+    except jwt.InvalidTokenError:
+        return None
+
+
+def revoke_token(token: str) -> None:
+    """End one session before it expires."""
+    claims = _claims(token)
+    if claims is None:
+        return
+    with closing(_connect()) as connection:
+        connection.execute("DELETE FROM revoked_tokens WHERE expires < ?", (int(time.time()),))
+        connection.execute("INSERT OR IGNORE INTO revoked_tokens VALUES (?, ?)", (claims["jti"], claims["exp"]))
 
 
 def user_from_token(token: str) -> Optional[Dict[str, Any]]:
-    try:
-        claims = jwt.decode(token, _secret(), algorithms=[ALGORITHM], options={"require": ["sub", "exp"]})
-    except jwt.InvalidTokenError:
+    claims = _claims(token)
+    if claims is None:
         return None
     if claims["sub"] == INTERNAL_SUBJECT:
         return {"id": INTERNAL_SUBJECT, "name": "Aegis", "email": ""}
-    return get_user(claims["sub"])
+    with closing(_connect()) as connection:
+        if connection.execute("SELECT 1 FROM revoked_tokens WHERE id = ?", (claims["jti"],)).fetchone():
+            return None
+        row = connection.execute("SELECT * FROM users WHERE id = ?", (claims["sub"],)).fetchone()
+    if row is None or not hmac.compare_digest(str(claims.get("pwd", "")), _password_tag(row["password_hash"])):
+        return None
+    return _public(row)
 
 
 def internal_headers() -> Dict[str, str]:
@@ -373,7 +400,10 @@ def login(body: LoginRequest, request: Request):
 
 
 @router.post("/logout")
-def logout():
+def logout(request: Request):
+    token = request.cookies.get(COOKIE_NAME)
+    if token:
+        revoke_token(token)
     response = JSONResponse({"message": "Logged out"})
     response.delete_cookie(COOKIE_NAME, httponly=True, samesite="strict")
     return response

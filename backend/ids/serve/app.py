@@ -2,6 +2,7 @@ import asyncio
 import ipaddress
 import json
 import os
+import logging
 import subprocess
 from secrets import SystemRandom
 from threading import Lock
@@ -507,7 +508,8 @@ def block_ip_action(request: BlockIpRequest):
     firewall_applied, firewall_message = _apply_firewall_block(ip)
     action["firewall_applied"] = firewall_applied
     action["firewall_message"] = firewall_message
-    action["status"] = "success" if firewall_applied else "dry_run_ok"
+    enforcing = os.getenv("IDS_FIREWALL_MODE", "").strip().lower() == "enforce"
+    action["status"] = "success" if firewall_applied else "failed" if enforcing else "dry_run_ok"
 
     _save_runtime_state()
 
@@ -524,7 +526,7 @@ def block_ip_action(request: BlockIpRequest):
         firewall_message=firewall_message,
     )
 
-    message = f"IP {ip} already blocked" if already_blocked else f"IP {ip} blocked successfully"
+    message = f"IP {ip} already blocked" if already_blocked else f"IP {ip} added to the block list"
     message = f"{message} • {firewall_message}"
     with STATE_LOCK:
         blocked_count = len(BLOCKED_IPS)
@@ -668,7 +670,7 @@ def mock_overview():
 # ---------------------------------------------------------------------
 @app.get("/api/detection/live")
 def get_live_detections(
-    n: int = Query(10, description="Number of detections to generate"),
+    n: int = Query(10, ge=1, le=1000, description="Number of detections to generate"),
     attack_type: Optional[str] = Query(None, description="Specific attack type: Syn, mitm_arp, doh, or all")
 ):
     """Generate live detections using real ML models on test datasets."""
@@ -1042,8 +1044,11 @@ async def run_phase1_evaluation(
             "results": results,
             "timestamp": datetime.now().isoformat()
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.exception("Evaluation failed")
+        raise HTTPException(status_code=500, detail="Evaluation failed") from e
 
 
 @app.get("/api/evaluation/phase2/{attack_type}")
@@ -1104,14 +1109,17 @@ async def run_phase2_evaluation(
                 "results": results,
                 "timestamp": datetime.now().isoformat()
             }
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.exception("Evaluation failed")
+        raise HTTPException(status_code=500, detail="Evaluation failed") from e
 
 
 @app.get("/api/evaluation/phase3/batch")
 async def run_phase3_batch_test(
     attack_type: str = Query(..., description="Attack type: Syn, mitm_arp, or doh"),
-    batch_size: int = Query(100, description="Number of flows to process"),
+    batch_size: int = Query(100, ge=1, le=1000, description="Number of flows to process"),
     test_type: str = Query("mixed", description="Test type: benign, attack, or mixed")
 ):
     """
@@ -1149,8 +1157,11 @@ async def run_phase3_batch_test(
             },
             "timestamp": datetime.now().isoformat()
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.exception("Evaluation failed")
+        raise HTTPException(status_code=500, detail="Evaluation failed") from e
 
 
 @app.get("/api/evaluation/summary")

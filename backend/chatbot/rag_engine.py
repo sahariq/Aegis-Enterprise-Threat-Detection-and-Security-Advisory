@@ -132,12 +132,12 @@ class RAGEngine:
             # Return a fallback response with ISO string timestamp
             from datetime import datetime, timezone
             return RAGResponse(
-                answer=f"Error processing query: {str(e)}",
+                answer="The knowledge base query failed.",
                 sources=[],
                 query=user_query,
                 timestamp=datetime.now(timezone.utc).isoformat(),
                 confidence=0.0,
-                retrieval_stats={"error": str(e)}
+                retrieval_stats={"error": "query failed"}
             )
 
     async def query_with_history(self, user_query: str, chat_history: List[Dict], **kwargs) -> RAGResponse:

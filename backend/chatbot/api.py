@@ -510,7 +510,7 @@ async def process_security_query(query: SecurityQuery):
     except Exception as e:
         logger.error(f"Advisor error: {e}")
         response = AdvisoryResponse(
-            answer=f"I encountered an error processing your request: {str(e)}",
+            answer="I ran into a problem answering that. Please try again.",
             confidence=0.0,
             references=[],
             recommended_actions=[],
@@ -607,7 +607,7 @@ async def rag_ingest(request: RAGIngestRequest):
         return result
     except Exception as e:
         logger.error(f"RAG ingest error: {e}")
-        return {"error": str(e), "status": "failed"}
+        return {"error": "The document could not be added", "status": "failed"}
 
 # =============================
 # Integration endpoints (simplified)
@@ -632,7 +632,7 @@ async def integrate_ids_alerts(session_id: str):
         analysis_dict = analysis.dict() if hasattr(analysis, 'dict') else {"summary": "Analysis complete"}
     except Exception as e:
         logger.error(f"IDS analysis error: {e}")
-        analysis_dict = {"summary": f"Analysis error: {str(e)}"}
+        analysis_dict = {"summary": "The analysis failed"}
     
     return {
         "message": "IDS alerts integrated",
@@ -661,7 +661,7 @@ async def integrate_pentest_scans(session_id: str):
         analysis_dict = analysis.dict() if hasattr(analysis, 'dict') else {"summary": "Analysis complete"}
     except Exception as e:
         logger.error(f"Pentest analysis error: {e}")
-        analysis_dict = {"summary": f"Analysis error: {str(e)}"}
+        analysis_dict = {"summary": "The analysis failed"}
     
     return {
         "message": "Pentest scans integrated",
@@ -695,7 +695,7 @@ async def get_ip_threat_intel(ip_address: str):
         return intel
     except Exception as e:
         logger.error(f"IP threat intel error: {e}")
-        return {"ip": ip_address, "error": str(e), "intel": {}}
+        return {"ip": ip_address, "error": "Lookup failed", "intel": {}}
 
 # =============================
 # Explainability endpoint
@@ -713,7 +713,7 @@ async def generate_explanation(request: Dict[str, Any]):
         return explanation
     except Exception as e:
         logger.error(f"Explanation generation error: {e}")
-        return {"explanation": f"Error generating explanation: {str(e)}", "features": []}
+        return {"explanation": "The explanation could not be generated", "features": []}
 
 # =============================
 # Export endpoint
@@ -770,7 +770,7 @@ async def websocket_advisory(websocket: WebSocket, session_id: str):
                     logger.error(f"WebSocket RAG error: {e}")
                     await websocket.send_json({
                         "type": "response",
-                        "content": f"Error: {str(e)}",
+                        "content": "I ran into a problem answering that. Please try again.",
                         "timestamp": datetime.utcnow().isoformat()
                     })
     except Exception as e:

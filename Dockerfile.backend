@@ -26,15 +26,24 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     env -u PIP_NO_CACHE_DIR pip install --prefer-binary -r requirements.txt
 
 # Download the embedding model at build time, not on first request
+ENV HF_HOME=/opt/huggingface
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 ENV HF_HUB_OFFLINE=1
+
+# Scanner. The capability lets nmap send raw packets without running as root.
+RUN apt-get update && apt-get install -y --no-install-recommends nmap libcap2-bin \
+    && setcap cap_net_raw+ep "$(readlink -f /usr/bin/nmap)" \
+    && rm -rf /var/lib/apt/lists/*
+ENV NMAP_PRIVILEGED=1
 
 COPY backend/ ./backend/
 COPY _loss.py .
 COPY artifacts/ ./artifacts/
 COPY seed/ ./seed/
 
-RUN mkdir -p data
+# Only the data directory is writable
+RUN useradd --system --uid 10001 aegis && mkdir -p data && chown aegis data
+USER aegis
 
 EXPOSE 8000
 

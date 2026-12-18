@@ -478,6 +478,6 @@ async def format_security_alert(alert: Alert):
     except Exception as e:
         return JSONResponse(
             status_code=500,
-            content={"error": f"Failed to format alert: {str(e)}"}
+            content={"error": "Failed to format alert"}
         )
 """

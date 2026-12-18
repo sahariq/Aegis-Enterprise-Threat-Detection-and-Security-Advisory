@@ -24,8 +24,7 @@ numpy==2.3.3
 pyarrow>=14.0.0
 tqdm>=4.66
 
-# Pentest scanner
-docker>=7.1.0
+# Pentest scanner (also needs the nmap program)
 defusedxml>=0.7.1
 
 # Chatbot knowledge base

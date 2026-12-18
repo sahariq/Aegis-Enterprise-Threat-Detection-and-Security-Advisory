@@ -67,7 +67,7 @@ async def toggle_mock_mode(request: MockModeRequest):
         return _mock_controller.get_status()
     except Exception as e:
         logger.error(f"Error toggling mock mode: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Could not change mock mode")
 
 
 @router.get("/status", response_model=MockStatusResponse)

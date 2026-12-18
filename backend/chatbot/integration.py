@@ -1,7 +1,6 @@
 # backend/chatbot/integration.py
 
 import logging
-import uuid
 from typing import Any, Dict, List, Optional
 import asyncio
 import aiohttp
@@ -18,13 +17,11 @@ except ImportError as e:
 
 # Pentest Imports (direct)
 try:
-    from backend.pentest.api import get_matcher, DockerNmapScanner, parse_nmap_xml
+    from backend.pentest.api import get_matcher
     PENTEST_IMPORT_AVAILABLE = True
 except ImportError as e:
     PENTEST_IMPORT_AVAILABLE = False
     logging.debug(f"Pentest direct import not available: {e}")
-
-from backend.pentest.matcher import RiskScorer
 
 logger = logging.getLogger(__name__)
 
@@ -189,128 +186,6 @@ class PentestIntegrator:
             return [self._last_scan.get("result", {})]
         return []
 
-    async def start_scan(self, target: str, scan_type: str = "quick") -> Optional[str]:
-        """Start a new pentest scan"""
-        scan_id = str(uuid.uuid4())
-        
-        if self.use_direct:
-            try:
-                # Check if DockerNmapScanner is available
-                if 'DockerNmapScanner' in globals() and DockerNmapScanner:
-                    # Direct: run scan synchronously (blocking)
-                    raw_xml = DockerNmapScanner.run_scan(target, scan_type)
-                    parsed = parse_nmap_xml(raw_xml) if 'parse_nmap_xml' in globals() else {"hosts": []}
-                    
-                    # Enrich with vulnerabilities if matcher available
-                    if self.matcher:
-                        for host in parsed.get("hosts", []):
-                            for port in host.get("ports", []):
-                                product = port.get("product")
-                                service = port.get("service")
-                                query = product if product else service
-                                version = port.get("version")
-                                
-                                if query and self.matcher:
-                                    try:
-                                        vulns = self.matcher.match(query, version)
-                                        enriched_vulns = []
-                                        for v in vulns:
-                                            # Add severity score
-                                            if hasattr(v, 'dict'):
-                                                v_dict = v.dict(exclude_none=True)
-                                            else:
-                                                v_dict = {"name": str(v), "severity": "medium"}
-                                            
-                                            v_dict["severity_score"] = RiskScorer.calculate(v)
-                                            enriched_vulns.append(v_dict)
-                                        
-                                        port["vulnerabilities"] = enriched_vulns
-                                        if enriched_vulns:
-                                            max_score = max(v.get("severity_score", 0) for v in enriched_vulns)
-                                            port["risk_score"] = max_score
-                                            port["vuln_count"] = len(enriched_vulns)
-                                    except Exception as e:
-                                        logger.error(f"Vulnerability enrichment failed: {e}")
-                    
-                    # Store result
-                    self._last_scan = {
-                        "scan_id": scan_id, 
-                        "target": target,
-                        "scan_type": scan_type,
-                        "status": "completed", 
-                        "result": parsed,
-                        "timestamp": asyncio.get_event_loop().time()
-                    }
-                    self._scan_history.append(self._last_scan)
-                    return scan_id
-                else:
-                    logger.error("DockerNmapScanner not available")
-                    self.use_direct = False
-            except Exception as e:
-                logger.error(f"Pentest direct scan failed: {e}")
-                self.use_direct = False
-        
-        # Fallback to HTTP
-        try:
-            async with aiohttp.ClientSession(headers=internal_headers()) as session:
-                payload = {"target": target, "scan_type": scan_type}
-                async with session.post(f"{self.api_url}/scan", json=payload, timeout=30) as resp:
-                    if resp.status == 200:
-                        data = await resp.json()
-                        returned_id = data.get("scan_id")
-                        
-                        # Store minimal info
-                        self._last_scan = {
-                            "scan_id": returned_id,
-                            "target": target,
-                            "scan_type": scan_type,
-                            "status": "started",
-                            "timestamp": asyncio.get_event_loop().time()
-                        }
-                        self._scan_history.append(self._last_scan)
-                        return returned_id
-                    else:
-                        logger.error(f"Pentest API scan error: {resp.status}")
-                        return None
-        except asyncio.TimeoutError:
-            logger.error("Pentest API scan timeout")
-            return None
-        except Exception as e:
-            logger.error(f"Pentest API scan unreachable: {e}")
-            return None
-
-    async def get_scan_results(self, scan_id: str) -> Dict[str, Any]:
-        """Get results for a specific scan"""
-        if self.use_direct:
-            try:
-                # Return last scan if scan_id matches
-                if self._last_scan and self._last_scan.get("scan_id") == scan_id:
-                    return self._last_scan
-                else:
-                    # Check history
-                    for scan in self._scan_history:
-                        if scan.get("scan_id") == scan_id:
-                            return scan
-                    
-                    logger.error(f"No direct scan with id {scan_id}")
-                    return {"error": "Scan not found", "scan_id": scan_id}
-            except Exception as e:
-                logger.error(f"Pentest direct get_scan_results failed: {e}")
-                self.use_direct = False
-        
-        # Fallback to HTTP
-        try:
-            async with aiohttp.ClientSession(headers=internal_headers()) as session:
-                async with session.get(f"{self.api_url}/results/{scan_id}", timeout=10) as resp:
-                    if resp.status == 200:
-                        return await resp.json()
-                    else:
-                        logger.error(f"Pentest API get_scan_results error: {resp.status}")
-                        return {"error": f"API error {resp.status}", "scan_id": scan_id}
-        except Exception as e:
-            logger.error(f"Pentest API get_scan_results unreachable: {e}")
-            return {"error": str(e), "scan_id": scan_id}
-
     async def get_scan_history(self) -> List[Dict[str, Any]]:
         """Get history of all scans"""
         if self.use_direct:
@@ -335,16 +210,3 @@ class PentestIntegrator:
         except Exception as e:
             logger.error(f"Pentest API get_scan_history unreachable: {e}")
             return []
-
-    async def get_scan_status(self, scan_id: str) -> Dict[str, Any]:
-        """Get status of a specific scan"""
-        try:
-            async with aiohttp.ClientSession(headers=internal_headers()) as session:
-                async with session.get(f"{self.api_url}/status/{scan_id}", timeout=5) as resp:
-                    if resp.status == 200:
-                        return await resp.json()
-                    else:
-                        return {"scan_id": scan_id, "status": "unknown"}
-        except Exception as e:
-            logger.error(f"Failed to get scan status: {e}")
-            return {"scan_id": scan_id, "status": "error", "error": str(e)}

@@ -162,13 +162,13 @@ async def _call_gemini(prompt: str) -> str:
     # Strip leading 'models/' if present, then re-add for the URL path
     model = model.replace("models/", "")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "x-goog-api-key": key}
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"maxOutputTokens": 2048, "temperature": 0.3}
     }
     async with aiohttp.ClientSession() as s:
-        async with s.post(f"{url}?key={key}", headers=headers, json=body,
+        async with s.post(url, headers=headers, json=body,
                           timeout=aiohttp.ClientTimeout(total=30)) as r:
             r.raise_for_status()
             data = await r.json()
@@ -525,7 +525,7 @@ If no alert data is given, answer the question generally without making up speci
         if intent == "pentest":
             # Extract port/service info from the query
             ports = re.findall(r'(\d+)/(\w+)\s*(\w+)', query)
-            port_lines = "\n".join(f"- **Port {p}/{proto}** ({svc}): {status}" for p, proto, svc, *rest in [(*m, '') for m in ports]) if ports else ""
+            port_lines = "\n".join(f"- **Port {p}/{proto}** ({svc})" for p, proto, svc in ports) if ports else ""
             safe = "Completed Safe" in query or "No Known Vulnerabilities" in query
             return (
                 f"This is a **pentest/vulnerability scan result**. Here's what it means:\n\n"

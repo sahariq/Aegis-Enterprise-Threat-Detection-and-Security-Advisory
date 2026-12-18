@@ -138,6 +138,18 @@ def test_weak_secret_is_refused(client, monkeypatch, secret):
         auth.check_configuration()
 
 
+def test_logout_ends_the_session_on_the_server(admin):
+    token = admin.cookies[auth.COOKIE_NAME]
+    admin.post("/api/auth/logout")
+    admin.cookies.clear()
+    assert admin.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_new_password_ends_open_sessions(admin):
+    assert auth.set_password(ADMIN["email"], "another password")
+    assert admin.get("/api/auth/me").status_code == 401
+
+
 def test_password_reset(admin):
     assert auth.set_password("ADMIN@example.com", "a new password")
     assert auth.authenticate("admin@example.com", "a new password")
@@ -178,3 +190,17 @@ def test_analytics_summary(admin):
     assert data["top_talkers"][0]["ip"] == "10.0.0.9"
     assert sum(bucket["high"] for bucket in data["timeline"]) == 1
     assert admin.get("/api/analytics/summary?from_time=nonsense").status_code == 400
+
+
+def test_scan_limits(admin, monkeypatch):
+    assert admin.post("/api/pentest/scan", json={"target": "10.0.0.0/8"}).status_code == 400
+    assert admin.post("/api/pentest/scan", json={"target": "10.0.0.1", "scan_type": "other"}).status_code == 422
+    monkeypatch.setattr(pentest_api, "SCAN_RESULTS", {n: {"status": "running"} for n in range(2)})
+    assert admin.post("/api/pentest/scan", json={"target": "10.0.0.1"}).status_code == 429
+
+
+@pytest.mark.parametrize("mode, status", [("dry-run", "dry_run"), ("disabled", "disabled")])
+def test_firewall_status_is_honest(admin, monkeypatch, mode, status):
+    monkeypatch.setenv("IDS_FIREWALL_MODE", mode)
+    rule = {"scan_id": "x", "host_ip": "10.0.0.1", "port": 22}
+    assert admin.post("/api/pentest/firewall/policy", json=rule).json()["status"] == status

@@ -149,5 +149,5 @@ The chatbot intent system is in `backend/chatbot/advisor.py`:
 ## Known Issues
 
 - `sentence-transformers` on Windows requires `tf-keras` due to a Keras 3 compatibility issue. The RAG engine falls back gracefully if it fails to import.
-- The Nmap scanner requires Docker to be running and the `aegis-nmap-scanner` image to be built. This happens automatically via `docker-compose.yml`.
+- The Nmap scanner needs `nmap` on the PATH. The Docker image includes it. Inside Docker, `localhost` is the container: use `host.docker.internal` to scan this machine.
 - Gemini free tier has rate limits (15 req/min for some models). The chatbot retries automatically with backoff.
