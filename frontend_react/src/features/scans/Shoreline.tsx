@@ -10,7 +10,7 @@ const LABEL_H = 22;
 const CHAR = 7.4;
 
 const position = (port: number, width: number) => PAD + ((width - PAD * 2) * Math.log(Math.max(port, 1))) / Math.log(MAX_PORT);
-const tone = (risk: number) => (risk >= 7 ? "danger" : risk >= 4 ? "caution" : "depth");
+const tone = (risk: number) => (risk >= 9 ? "danger" : risk >= 7 ? "high" : risk >= 4 ? "caution" : "depth");
 const labelOf = (port: Port) => `${port.port} ${port.service || "unknown"}`;
 
 function useWidth() {

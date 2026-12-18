@@ -56,7 +56,7 @@ function Soundings({ detections }: { detections: Detection[] }) {
       </div>
       <div className="traffic-plot-axis soft" aria-hidden="true">
         {clocks.map((index) => (
-          <span key={index} style={{ left: `${((index + 0.5) / shown.length) * 100}%` }}>{formatTime(shown[index].timestamp)}</span>
+          <span key={index} style={{ left: `clamp(2.75rem, ${((index + 0.5) / shown.length) * 100}%, calc(100% - 2.75rem))` }}>{formatTime(shown[index].timestamp)}</span>
         ))}
       </div>
     </figure>
@@ -85,11 +85,11 @@ function Performance({ metrics, failed }: { metrics: DetectionMetrics | null; fa
         <span className="soft">Really an attack</span>
         <span className="soft">Really normal</span>
         <span className="soft">Called an attack</span>
-        <div style={cell(matrix.tp, "--depth-4")}><b className="narrow">{matrix.tp.toLocaleString("en-GB")}</b>Caught attacks</div>
+        <div style={cell(matrix.tp, "--safe-tint")}><b className="narrow">{matrix.tp.toLocaleString("en-GB")}</b>Caught attacks</div>
         <div style={cell(matrix.fp, "--caution-tint")}><b className="narrow">{matrix.fp.toLocaleString("en-GB")}</b>False alarms</div>
         <span className="soft">Called normal</span>
         <div style={cell(matrix.fn, "--danger-tint")}><b className="narrow">{matrix.fn.toLocaleString("en-GB")}</b>Missed attacks</div>
-        <div style={cell(matrix.tn, "--depth-2")}><b className="narrow">{matrix.tn.toLocaleString("en-GB")}</b>Normal traffic recognised</div>
+        <div style={cell(matrix.tn, "--safe-tint")}><b className="narrow">{matrix.tn.toLocaleString("en-GB")}</b>Normal traffic recognised</div>
       </div>
     </>
   );
@@ -142,18 +142,18 @@ export default function DetectionsPage() {
     <div className="page">
       <h1>{heading}</h1>
 
-      <section className="traffic-section">
+      <section className="traffic-section panel">
         <h2>Confidence of each verdict</h2>
         {detections.length === 0 ? <p className="soft">Nothing to chart yet.</p> : <Soundings detections={detections} />}
-        <p className="soft">Each number is how sure the model was of its own verdict, newest on the right. Magenta numbers are attacks.</p>
+        <p className="soft">Each number is how sure the model was of its own verdict, newest on the right. Red numbers are attacks, green numbers are normal traffic.</p>
       </section>
 
-      <section className="traffic-section">
+      <section className="traffic-section panel">
         <h2>How the models are doing</h2>
         <Performance metrics={metrics ?? localMetrics} failed={metricsFailed && !metrics} />
       </section>
 
-      <section className="traffic-section">
+      <section className="traffic-section panel">
         <h2>Detections</h2>
         <div className="traffic-controls">
           {isConnected ? (

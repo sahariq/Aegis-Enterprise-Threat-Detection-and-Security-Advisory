@@ -28,13 +28,13 @@ function LiveBand() {
       <span className="shell-stream-label">
         {connected ? (
           <>
-            {plural(flows, "flow")} just now, <strong>{plural(attacks, "attack")}</strong>
+            {plural(flows, "flow")} just now, {attacks > 0 ? <strong>{plural(attacks, "attack")}</strong> : "no attacks"}
           </>
         ) : (
           "Live traffic is disconnected. Trying again."
         )}
       </span>
-      <Contour points={trafficSeries} height={84} label="Live traffic, with attacks in magenta" />
+      <Contour points={trafficSeries} height={84} label="Live traffic, with attacks in red" />
     </Link>
   );
 }

@@ -11,11 +11,19 @@
   --ink-soft: #42606c;
   --action: #0b5876;
   --on-action: #f5fafb;
-  --danger: #ad0f6b;
-  --danger-tint: #ecc5dc;
+  --danger: #b81428;
+  --danger-tint: #f6cdd0;
+  --danger-fill: #d92638;
   --on-danger: #ffffff;
-  --caution: #755300;
-  --caution-tint: #f1da94;
+  --high: #a33e00;
+  --high-tint: #fbd9bd;
+  --high-fill: #ee6c13;
+  --caution: #705000;
+  --caution-tint: #f7e49a;
+  --caution-fill: #dfa700;
+  --safe: #11652f;
+  --safe-tint: #c6e8d0;
+  --safe-fill: #2f9e57;
 }
 
 [data-theme="night"] {
@@ -30,11 +38,19 @@
   --ink-soft: #a3c0cb;
   --action: #93d0e6;
   --on-action: #0d2631;
-  --danger: #ff8bc8;
-  --danger-tint: #6b2a55;
-  --on-danger: #2b0a1e;
-  --caution: #ecd08a;
-  --caution-tint: #5a4a1d;
+  --danger: #ffa3a3;
+  --danger-tint: #662a37;
+  --danger-fill: #f04b4b;
+  --on-danger: #2b0a0e;
+  --high: #fdba74;
+  --high-tint: #5e3a1e;
+  --high-fill: #f97316;
+  --caution: #fde047;
+  --caution-tint: #54491a;
+  --caution-fill: #facc15;
+  --safe: #6fe39a;
+  --safe-tint: #1d4f3a;
+  --safe-fill: #22c55e;
 }
 
 :root {

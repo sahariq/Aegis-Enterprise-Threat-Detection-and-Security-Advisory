@@ -116,7 +116,7 @@ const notEnforced = (outcome: BlockIpResult) =>
 
 function Detail({ alert, live, onAction }: { alert: CorrelatedIncident; live: boolean; onAction: () => void }) {
   const [busy, setBusy] = useState<"block" | "false-positive" | null>(null);
-  const [result, setResult] = useState<{ id: string; text: string; failed?: boolean } | null>(null);
+  const [result, setResult] = useState<{ id: string; text: string; failed?: boolean; done?: boolean } | null>(null);
   const ip = alert.sourceIp;
 
   const line = alertLine({
@@ -136,6 +136,7 @@ function Detail({ alert, live, onAction }: { alert: CorrelatedIncident; live: bo
       const outcome: BlockIpResult = await blockIp(ip, alert.id, alert.attackTypeResolved);
       setResult({
         id: alert.id,
+        done: outcome.firewall_applied,
         text: outcome.firewall_applied
           ? `${ip} is blocked. The firewall was changed.`
           : `Recorded, but ${ip} can still connect. ${notEnforced(outcome)}`,
@@ -161,7 +162,7 @@ function Detail({ alert, live, onAction }: { alert: CorrelatedIncident; live: bo
         features: alert.topFeatures,
         modelSignals: alert.modelSignals,
       });
-      setResult({ id: alert.id, text: "Marked as a false positive and saved for review." });
+      setResult({ id: alert.id, done: true, text: "Marked as a false positive and saved for review." });
       onAction();
     } catch (reason) {
       setResult({ id: alert.id, failed: true, text: `Could not save the feedback. ${reason instanceof Error ? reason.message : ""}` });
@@ -188,7 +189,7 @@ function Detail({ alert, live, onAction }: { alert: CorrelatedIncident; live: bo
         <button type="button" className="button button--quiet" disabled={busy !== null} onClick={falsePositive}>Mark as false positive</button>
         <button type="button" className="button button--quiet" onClick={() => ask(askAbout(line))}>Ask Aegis about this</button>
       </div>
-      {result?.id === alert.id && <p role={result.failed ? "alert" : "status"} className={result.failed ? "notice notice--danger" : "notice"}>{result.text}</p>}
+      {result?.id === alert.id && <p role={result.failed ? "alert" : "status"} className={`notice${result.failed ? " notice--danger" : result.done ? " notice--safe" : ""}`}>{result.text}</p>}
 
       <Why alert={alert} />
     </div>
@@ -263,7 +264,7 @@ function ActionsTaken({ version }: { version: number }) {
   }
 
   return (
-    <section className="traffic-section">
+    <section className="traffic-section panel">
       <h2>Actions taken</h2>
       {failed && <p className="notice notice--danger" role="alert">Could not load the action history. Trying again in 10 seconds.</p>}
       {!failed && !records && <p className="soft">Loading actions</p>}
@@ -352,7 +353,7 @@ export default function AlertsPage() {
       <h1>{heading}</h1>
 
       <div className="traffic-split">
-        <section className="traffic-section">
+        <section className="traffic-section panel">
           <div className="row">
             <h2>Alerts</h2>
             <button type="button" className="button button--quiet" onClick={togglePause}>
@@ -377,7 +378,7 @@ export default function AlertsPage() {
           )}
         </section>
 
-        <aside className="traffic-detail" aria-label="Selected alert">
+        <aside className="traffic-detail panel" aria-label="Selected alert">
           {selected ? <Detail key={selected.id} alert={selected} live={!!live} onAction={() => setActions((count) => count + 1)} /> : <p className="soft">Pick an alert to see where it came from and what gives it away.</p>}
         </aside>
       </div>

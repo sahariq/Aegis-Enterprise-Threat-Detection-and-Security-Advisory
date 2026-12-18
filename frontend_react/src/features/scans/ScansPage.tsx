@@ -132,7 +132,7 @@ function Report({ scan, onPolicies }: { scan: PentestScan; onPolicies: () => voi
 
   if (scan.status === "failed") {
     return (
-      <section className="scans-report">
+      <section className="scans-report panel">
         <h2>{scan.target}</h2>
         <p className="notice notice--danger" role="alert">The scan failed. {scan.error ?? "The server gave no reason."} Start it again to retry.</p>
       </section>
@@ -140,7 +140,7 @@ function Report({ scan, onPolicies }: { scan: PentestScan; onPolicies: () => voi
   }
   if (scan.status !== "completed") {
     return (
-      <section className="scans-report">
+      <section className="scans-report panel">
         <h2>{scan.target}</h2>
         <p className="soft" role="status">This {typeName(scan.type)} scan is {scan.status === "pending" ? "waiting to start" : "running"}. The report appears here when it finishes.</p>
       </section>
@@ -148,7 +148,7 @@ function Report({ scan, onPolicies }: { scan: PentestScan; onPolicies: () => voi
   }
 
   return (
-    <section className="scans-report" aria-label={`Report for ${scan.target}`}>
+    <section className="scans-report panel" aria-label={`Report for ${scan.target}`}>
       <div>
         <h2>{scan.target}</h2>
         <p className="soft">
@@ -209,7 +209,7 @@ function Rules({ policies, error, reload }: { policies: Policy[] | null; error: 
     status === "applied" ? "Applied to the firewall" : status === "disabled" ? "Recorded only, the firewall is disabled" : "Recorded only, not applied (dry run)";
 
   return (
-    <section className="scans-group">
+    <section className="scans-group panel">
       <h2>Firewall rules</h2>
       <div>
         {error && <p className="notice notice--danger" role="alert">Could not load firewall rules. {error}</p>}
@@ -321,7 +321,7 @@ export default function ScansPage() {
       <div className="scans-top">
         <h1>{scans === null ? "Scans" : headline ?? "Scan a host to see what an attacker could reach"}</h1>
 
-        <form className="scans-form" onSubmit={start}>
+        <form className="scans-form panel" onSubmit={start}>
           <p className="scans-sentence">
             <label htmlFor="scan-target">Scan</label>
             <input id="scan-target" className="input scans-target" placeholder="address or host name" value={target} onChange={(event) => setTarget(event.target.value)} autoComplete="off" spellCheck={false} />
@@ -337,7 +337,7 @@ export default function ScansPage() {
         </form>
       </div>
 
-      <section className="scans-group">
+      <section className="scans-group panel">
         <h2>All scans</h2>
         <div>
           {loadError && <p className="notice notice--danger" role="alert">Could not load scans. {loadError} <button type="button" className="link-button" onClick={load}>Try again</button></p>}

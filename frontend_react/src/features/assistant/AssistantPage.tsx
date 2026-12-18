@@ -9,7 +9,7 @@ export default function AssistantPage() {
   return (
     <div className="page asst-page">
       <Conversation assistant={assistant} composerId="asst-page-composer" />
-      <nav className="asst-chats" aria-label="Saved chats">
+      <nav className="asst-chats panel" aria-label="Saved chats">
         <p><button type="button" className="link-button" onClick={newChat}>New chat</button></p>
         <ul>
           {sessions.map((chat) => (

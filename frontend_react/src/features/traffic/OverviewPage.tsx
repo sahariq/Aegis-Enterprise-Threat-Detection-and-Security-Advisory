@@ -134,7 +134,7 @@ function Scans() {
   }
 
   return (
-    <section className="traffic-section">
+    <section className="traffic-section panel">
       <h2>Latest scans</h2>
       {error && <p className="notice notice--danger" role="alert">Could not load scans. {error}</p>}
       {!error && !scans && <p className="soft">Loading scans</p>}
@@ -218,19 +218,21 @@ export default function OverviewPage() {
     <div className="page">
       <h1>{headline(lanes, waiting)}</h1>
 
-      <section className="traffic-section">
+      <section className="traffic-section panel">
         <h2>Traffic lanes</h2>
         <Lanes lanes={lanes} now={now} />
-        <p className="soft">Each mark is one detection. Magenta marks are attacks, blue marks are normal traffic.{!isConnected && " The live stream is not connected, so new detections are not arriving."}</p>
+        <p className="soft">Each mark is one detection. Red marks are attacks, green marks are normal traffic.{!isConnected && " The live stream is not connected, so new detections are not arriving."}</p>
       </section>
 
-      <section className="traffic-section">
+      <div className="traffic-pair">
+      <section className="traffic-section panel">
         <h2>How the models are doing</h2>
         <p>{modelSentence(metrics ?? localMetrics, metricsFailed && !metrics)}</p>
         <p><Link to="/ml-detection">See the detections and the full results</Link></p>
       </section>
 
       <Scans />
+      </div>
     </div>
   );
 }

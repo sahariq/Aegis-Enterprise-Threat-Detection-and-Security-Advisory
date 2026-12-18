@@ -21,7 +21,7 @@ const FLOWS = [
 ];
 const ATTACKS = [
   { depth: 1, fill: "var(--danger-tint)" },
-  { depth: 0.5, fill: "var(--danger)" },
+  { depth: 0.5, fill: "var(--danger-fill)" },
 ];
 
 function smooth(values: number[]): number[] {
@@ -52,7 +52,7 @@ function area(values: number[], scale: number, height: number): string {
   return `${path}L${WIDTH} ${height}Z`;
 }
 
-/** Traffic volume drawn as depth contours. Attacks surface through it in magenta. */
+/** Traffic volume drawn as depth contours. Attacks surface through it in red. */
 export function Contour({ points, height, label }: ContourProps) {
   const layers = useMemo(() => {
     const padding = Array.from({ length: Math.max(0, SLOTS - points.length) }, () => 0);

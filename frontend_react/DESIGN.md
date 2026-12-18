@@ -4,8 +4,8 @@ Aegis is drawn like a nautical chart: dense, safety-critical information that is
 
 ## Rules
 
-- **Colour means something.** Blue depth tints show volume or magnitude, buff means caution, magenta means attack or danger and nothing else. There is no green: normal is simply water. Use only the variables in `src/styles/tokens.css`, so day and night both work.
-- **No containers.** No cards, panels with borders, shadows, gradients, glows, pills, badges or side accent lines. Group with space, alignment and type. A full tint field is allowed only when the tint itself carries data.
+- **Colour means something.** Severity is red for critical, orange for high, yellow for medium and green for low or normal. Blue depth tints show volume or magnitude. Use only the variables in `src/styles/tokens.css`: the plain name for text, `-tint` behind text and `-fill` for marks in charts.
+- **Few containers.** Use `.panel` for the main work areas of a page: a flat surface with no border, shadow or side line. Never nest panels, and never put a single number in one. Headlines, forms in prose and reading text stay open on the page. The only tag is severity.
 - **No icons.** Words are clearer. Draw a graphic only when it shows data.
 - **Type does the structure.** Sofia Sans for text, Sofia Sans Condensed (`.narrow`, headings) for headings and large figures. No monospace, no all-caps labels, no small label above a heading. Nothing smaller than `--text-s`.
 - **Pages open with a sentence** computed from real data that says what matters now, not with a row of statistics.

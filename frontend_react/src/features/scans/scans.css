@@ -32,16 +32,18 @@
 .scans-tick { position: absolute; top: 0; transform: translateX(-50%); font-size: var(--text-s); }
 .scans-thread { position: absolute; width: 1px; background: var(--depth-3); }
 .scans-sounding { position: absolute; width: 3px; border-radius: 0 0 2px 2px; }
-.scans-sounding--depth { background: var(--depth-4); }
-.scans-sounding--caution { background: var(--caution); }
-.scans-sounding--danger { background: var(--danger); }
-.scans-label { position: absolute; padding: 0 3px; line-height: 22px; white-space: nowrap; background: var(--ground); font-size: var(--text-s); }
+.scans-sounding--depth { background: var(--safe-fill); }
+.scans-sounding--caution { background: var(--caution-fill); }
+.scans-sounding--high { background: var(--high-fill); }
+.scans-sounding--danger { background: var(--danger-fill); }
+.scans-label { position: absolute; padding: 0 3px; line-height: 22px; white-space: nowrap; background: var(--surface); font-size: var(--text-s); }
 .scans-depths { display: grid; gap: var(--space-3); }
 .scans-depths li { display: grid; gap: var(--space-1); }
 .scans-bar { display: block; height: 6px; border-radius: 0 3px 3px 0; }
-.scans-bar--depth { background: var(--depth-4); }
-.scans-bar--caution { background: var(--caution); }
-.scans-bar--danger { background: var(--danger); }
+.scans-bar--depth { background: var(--safe-fill); }
+.scans-bar--caution { background: var(--caution-fill); }
+.scans-bar--high { background: var(--high-fill); }
+.scans-bar--danger { background: var(--danger-fill); }
 
 .scans-rules { display: grid; gap: var(--space-4); }
 .scans-rules li { display: grid; gap: var(--space-1); justify-items: start; }
