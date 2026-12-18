@@ -84,25 +84,22 @@ A modern, responsive security dashboard for the Aegis Intrusion Detection System
 ```
 aegis-dashboard/
 ├── src/
-│   ├── api/              # API client and mock data
-│   ├── assets/           # Images and static assets
-│   ├── components/       # Reusable React components
-│   │   ├── alerts/       # Alert-related components
-│   │   ├── buttons/      # Button components
-│   │   ├── cards/        # Card components
-│   │   ├── charts/       # Chart components (Recharts)
-│   │   ├── feedback/     # Loading and error states
-│   │   ├── form/         # Form inputs and controls
-│   │   └── layout/       # Layout components (AppShell, Sidebar)
-│   ├── pages/            # Page components
+│   ├── api/              # API clients
+│   ├── assets/           # Images
+│   ├── components/       # Reusable React components, grouped by topic
+│   ├── context/          # Shared state (login, chat, IDS stream, live detections)
+│   ├── hooks/            # Custom React hooks
+│   ├── pages/            # One component per route
 │   │   ├── DashboardPage.jsx      # Main dashboard with KPIs
-│   │   ├── LiveAlertsPage.jsx     # Real-time alerts feed
-│   │   ├── IDSPage.jsx            # IDS analytics (5 tabs)
-│   │   ├── OverviewPage.jsx       # System overview
-│   │   ├── SettingsPage.tsx       # Settings (4 tabs)
-│   │   └── ...
-│   ├── utils/            # Utility functions and mock data generators
-│   ├── App.jsx           # Main app component with routing
+│   │   ├── IDSPage.tsx            # Live IDS alerts and explanations
+│   │   ├── MLDetectionPage.jsx    # ML model detections
+│   │   ├── PentestPage.jsx        # Network scans and firewall policies
+│   │   ├── ChatbotPage.tsx        # Security advisor
+│   │   ├── SettingsPage.tsx       # Settings
+│   │   └── ...                    # Login, sign-up and not found
+│   ├── theme/            # Design tokens
+│   ├── utils/            # Utility functions
+│   ├── App.jsx           # Routes
 │   ├── index.css         # Global styles and responsive CSS
 │   └── main.jsx          # App entry point
 ├── public/               # Static assets
@@ -118,18 +115,10 @@ aegis-dashboard/
 - Pentesting Summary
 - Recent Alerts
 
-### Live Alerts
-- Auto-refreshing alerts feed (5s interval)
-- Search and filter by severity/attack type
-- Responsive table (desktop) / card view (mobile)
-- Alert frequency chart
-
-### IDS Page (5 Tabs)
-1. **Overview**: Architecture info, security metrics, distributions
-2. **Live Alerts**: Detailed alert table with selection and details panel
-3. **Explainability**: ML model explanations for detections
-4. **Analytics**: Threat trends and metrics over time
-5. **Threat Intel**: Top IPs and threat intelligence
+### IDS Page
+- Live alert feed with a details panel
+- XAI Inspector explaining why the model flagged an alert
+- Block IP and false positive actions
 
 ### Settings (4 Tabs)
 1. **General**: System preferences and display options
