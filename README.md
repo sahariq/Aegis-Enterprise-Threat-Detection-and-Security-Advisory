@@ -243,26 +243,33 @@ python -m pytest backend
 ```
 AegisIDS/
 ├── backend/
+│   ├── container.py        # Creates and connects every service
 │   ├── auth.py             # Accounts, sessions and access control
+│   ├── core/               # Paths, logging, firewall modes
+│   ├── llm/                # AI providers and the fallback chain
 │   ├── chatbot/            # Module 3: Security advisory chatbot
-│   │   ├── advisor.py      # Intent detection, LLM integration, fallback responses
 │   │   ├── api.py          # Chatbot endpoints
-│   │   ├── rag_engine.py   # RAG pipeline (requires sentence-transformers)
-│   │   └── .env.example    # Chatbot environment template
+│   │   ├── conversation.py # Sessions and follow-up questions
+│   │   ├── advisor.py      # Builds the prompt and the advice
+│   │   ├── intents.py      # What the user is asking for
+│   │   ├── responses.py    # Built-in answer for each intent
+│   │   ├── threat_catalog.py # Known threats and their mitigations
+│   │   └── rag_engine.py   # RAG pipeline (requires sentence-transformers)
 │   ├── ids/
-│   │   ├── serve/
-│   │   │   ├── app.py              # Main FastAPI application
-│   │   │   └── detection_service.py # ML inference engine
-│   │   ├── models/                 # Trained model wrappers
-│   │   └── engine/
-│   │       └── correlation.py      # IDS + Pentest correlation
+│   │   ├── serve/          # FastAPI application, one router per topic
+│   │   ├── detection/      # Attack profiles, classifiers, detection service
+│   │   ├── alerts/         # Alert sources and the block list
+│   │   ├── analytics/      # Alert history and reports
+│   │   ├── engine/         # IDS + Pentest correlation
+│   │   └── models/         # Model training and wrappers
 │   ├── pentest/
 │   │   ├── api.py          # Pentest endpoints (scan, firewall, advisor)
+│   │   ├── scan_service.py # Runs a scan from start to finish
 │   │   ├── scanner_engine.py # Nmap runner
 │   │   ├── matcher.py      # CVE vulnerability matching
 │   │   ├── parsers.py      # Nmap XML parser
 │   │   └── vuln_data/      # CVE database and update pipeline
-│   └── tests/              # Login, access control and validation tests
+│   └── tests/              # Tests for every module
 ├── frontend_react/
 │   ├── src/
 │   │   ├── pages/          # Dashboard pages
@@ -350,10 +357,10 @@ Never commit `.env` files. The `.gitignore` excludes them. If you need to add a 
 
 ### Adding a New LLM Provider
 
-The chatbot supports multiple providers through `backend/chatbot/advisor.py`. To add a new provider:
+The chatbot and the scan advisor share the providers in `backend/llm/providers.py`. To add a new provider:
 
-1. Add an async `_call_<provider>` function following the pattern of `_call_gemini`
-2. Add it to the `order` dict in `call_llm()`
+1. Add a class with a `name` and an async `complete(prompt)` method
+2. Add it to `configured_providers()`
 3. Add the API key variable to `.env.example`
 4. Document it in the Environment Configuration section above
 

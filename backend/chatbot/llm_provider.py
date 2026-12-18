@@ -1,25 +1,24 @@
 from abc import ABC, abstractmethod
 from typing import Optional
 
+from backend.llm import LLMChain
+
 SYSTEM_PROMPT = (
-    "You are Aegis Security Advisor. Use the provided context to answer security questions "
-    "accurately and concisely."
+    "You are Aegis Security Advisor. Use the provided context to answer security questions accurately and concisely."
 )
 
 
 class BaseLLMProvider(ABC):
     @abstractmethod
-    async def generate(self, query: str, context: str, system_prompt: Optional[str] = None) -> str:
-        pass
+    async def generate(self, query: str, context: str, system_prompt: Optional[str] = None) -> str: ...
 
 
 class ConfiguredProvider(BaseLLMProvider):
-    """Uses the provider set in .env, with the same fallbacks as the advisor."""
+    def __init__(self, llm: LLMChain):
+        self._llm = llm
 
     async def generate(self, query: str, context: str, system_prompt: Optional[str] = None) -> str:
-        from .advisor import call_llm  # advisor imports this module
-
-        answer = await call_llm(
+        answer = await self._llm.complete(
             f"{system_prompt or SYSTEM_PROMPT}\n\nContext from knowledge base:\n{context}"
             f"\n\nQuestion: {query}\n\nAnswer:"
         )

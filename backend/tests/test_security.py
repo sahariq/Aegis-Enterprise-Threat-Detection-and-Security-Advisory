@@ -5,8 +5,8 @@ from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from backend import auth
-from backend.ids.serve import analytics_api
+from backend import auth, container
+from backend.ids.serve.routers import analytics
 from backend.pentest import api as pentest_api
 from backend.pentest.scanner_engine import validate_target
 
@@ -14,17 +14,15 @@ ADMIN = {"name": "Admin", "email": "Admin@Example.com", "password": "correct hor
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("AEGIS_DATA_DIR", str(tmp_path))
+def client(monkeypatch):
     monkeypatch.delenv("JWT_SECRET", raising=False)
     monkeypatch.delenv("AEGIS_ALLOW_SIGNUP", raising=False)
     auth._failed_logins.clear()
-    analytics_api._alerts.clear()
 
     app = FastAPI()
     app.include_router(auth.router)
     app.include_router(pentest_api.router)
-    app.include_router(analytics_api.router)
+    app.include_router(analytics.router)
 
     @app.get("/api/health")
     def health():
@@ -162,7 +160,9 @@ def test_valid_scan_targets(target):
     assert validate_target(target) == target
 
 
-@pytest.mark.parametrize("target", ["", "--script=exploit", "-iL/etc/passwd", "a b", "host;id", "a..b", "host\n-oN", "x/y"])
+@pytest.mark.parametrize(
+    "target", ["", "--script=exploit", "-iL/etc/passwd", "a b", "host;id", "a..b", "host\n-oN", "x/y"]
+)
 def test_scan_target_cannot_be_an_nmap_option(admin, target):
     with pytest.raises(ValueError):
         validate_target(target)
@@ -181,9 +181,9 @@ def test_analytics_summary(admin):
     from datetime import datetime
 
     alert = {"severity": "high", "attack_type": "DDoS_SYN", "src_ip": "10.0.0.9", "confidence": 0.9}
-    analytics_api.record_alert({**alert, "timestamp": datetime.now().isoformat(), "label": "ATTACK"})
-    analytics_api.record_alert({**alert, "timestamp": datetime.now().isoformat(), "label": "BENIGN"})
-    analytics_api.record_alert({**alert, "timestamp": "2001-01-01T00:00:00Z"})
+    container.alert_history().record({**alert, "timestamp": datetime.now().isoformat(), "label": "ATTACK"})
+    container.alert_history().record({**alert, "timestamp": datetime.now().isoformat(), "label": "BENIGN"})
+    container.alert_history().record({**alert, "timestamp": "2001-01-01T00:00:00Z"})
     data = admin.get("/api/analytics/summary").json()["data"]
     assert data["summary"]["total_alerts"] == 1
     assert data["summary"]["unique_sources"] == 1
@@ -192,10 +192,11 @@ def test_analytics_summary(admin):
     assert admin.get("/api/analytics/summary?from_time=nonsense").status_code == 400
 
 
-def test_scan_limits(admin, monkeypatch):
+def test_scan_limits(admin):
     assert admin.post("/api/pentest/scan", json={"target": "10.0.0.0/8"}).status_code == 400
     assert admin.post("/api/pentest/scan", json={"target": "10.0.0.1", "scan_type": "other"}).status_code == 422
-    monkeypatch.setattr(pentest_api, "SCAN_RESULTS", {n: {"status": "running"} for n in range(2)})
+    for number in range(2):
+        container.scan_repository().add({"id": str(number), "status": "running"})
     assert admin.post("/api/pentest/scan", json={"target": "10.0.0.1"}).status_code == 429
 
 

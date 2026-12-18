@@ -66,9 +66,11 @@ The dev server forwards `/api` and `/ws` to `http://localhost:8000`.
 The main areas are:
 
 - `backend/auth.py` — accounts and access control; new routes need a login unless listed in `PUBLIC_PATHS`
+- `backend/container.py` — creates and connects every service; routes receive them with `Depends`
+- `backend/core/`, `backend/llm/` — paths, logging, firewall modes and AI providers shared by all modules
 - `backend/ids/` — IDS engine, ML models, WebSocket streaming, SHAP explainability
 - `backend/pentest/` — Nmap scanner, CVE matching, firewall policy generation, LLM advisor
-- `backend/chatbot/` — Security advisory chatbot, intent detection, Gemini integration
+- `backend/chatbot/` — Security advisory chatbot, intent detection, built-in answers
 - `frontend_react/src/` — React dashboard, all pages and components
 
 ---
@@ -119,20 +121,18 @@ If you add a new environment variable:
 ## Adding a New ML Model
 
 1. Train and serialize the model to `artifacts/<ModelName>/`
-2. Add a loader in `backend/ids/serve/detection_service.py` following the pattern of existing models
-3. Add the attack classes to the detection index
+2. Add an `AttackProfile` to `backend/ids/detection/profiles.py`
+3. If the model has a new output format, add a classifier to `backend/ids/detection/classifiers.py`
 4. Update the frontend dropdown in `frontend_react/src/pages/MLDetectionPage.jsx`
-5. Add SHAP example data to `seed/shap_<model>_example.json`
+5. Add SHAP example data to `seed/shap_<model>_example.json` and list it in `backend/ids/detection/explanations.py`
 
 ---
 
 ## Adding a New Chatbot Intent
 
-The chatbot intent system is in `backend/chatbot/advisor.py`:
-
-1. Add a regex pattern to `_intent()` for the new intent type
-2. Add a response branch to `_fallback_response()` for when the LLM is unavailable
-3. Update the LLM prompt in `_llm_response()` if the intent needs special handling
+1. Add the intent and its pattern to `backend/chatbot/intents.py`
+2. Add a responder to `backend/chatbot/responses.py` for when no AI provider is available
+3. Add an instruction to `_INSTRUCTIONS` in `backend/chatbot/advisor.py` if the prompt needs special handling
 
 ---
 
