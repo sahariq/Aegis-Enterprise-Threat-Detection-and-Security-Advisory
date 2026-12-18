@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { exportDetectionsAsCSV, exportDetectionsAsJSON, fetchDetectionMetrics, type Detection, type DetectionMetrics } from "../../api/detectionClient";
 import { useLiveDetectionContext } from "../../context/LiveDetectionContext";
 import { ATTACK_TYPES, SEVERITIES, attackName, type Severity as Level } from "../../lib/attacks";
@@ -8,7 +8,7 @@ import { Severity } from "../../ui/Severity";
 import { asRatio, askAbout, detectionLine, detectionName, isAttack, ratio } from "./traffic";
 import "./traffic.css";
 
-const SLOT = 36;
+const SLOT = 14;
 const PAGE = 100;
 const TICKS = [0, 0.9, 0.99, 0.999];
 const DEEPEST = 4;
@@ -22,6 +22,7 @@ const topOf = (confidence: number) => `${6 + (1 - heightOf(confidence)) * 88}%`;
 function Soundings({ detections }: { detections: Detection[] }) {
   const plot = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [pointedId, setPointedId] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     const element = plot.current;
@@ -36,22 +37,34 @@ function Soundings({ detections }: { detections: Detection[] }) {
 
   if (detections.length === 0) return null;
   const clocks = shown.length > 1 ? [0, Math.floor((shown.length - 1) / 2), shown.length - 1] : [0];
+  const pointed = shown.find((detection) => detection.id === pointedId);
+  const read = pointed ?? shown[shown.length - 1];
+
+  function point(event: PointerEvent<HTMLDivElement>) {
+    const box = event.currentTarget.getBoundingClientRect();
+    const index = Math.floor(((event.clientX - box.left) / box.width) * shown.length);
+    setPointedId(shown[Math.min(shown.length - 1, Math.max(0, index))].id);
+  }
 
   return (
     <figure className="traffic-sounds">
-      <div className="traffic-plot" ref={plot}>
+      <figcaption className="traffic-sounds-head">
+        <span>{pointed ? "" : "Latest: "}<strong>{detectionName(read)}</strong> at {formatTime(read.timestamp)}, {formatPercent(confidenceOf(read))} sure</span>
+        <span className="traffic-key soft">
+          <span><i className="traffic-sound traffic-sound--attack" />Attack</span>
+          <span><i className="traffic-sound" />Normal traffic</span>
+        </span>
+      </figcaption>
+      <div className="traffic-plot" ref={plot} onPointerDown={point} onPointerMove={point} onPointerLeave={() => setPointedId(null)}>
         {TICKS.map((tick) => (
-          <span key={tick} className="traffic-tick soft" style={{ top: topOf(tick) }}>{formatPercent(tick)}</span>
+          <span key={tick} className="traffic-tick soft" style={{ top: topOf(tick) }}><span>{formatPercent(tick)}</span></span>
         ))}
         {shown.map((detection, index) => (
-          <span
+          <i
             key={detection.id}
-            className={`traffic-sound${isAttack(detection) ? " traffic-sound--attack" : ""}`}
+            className={`traffic-sound${isAttack(detection) ? " traffic-sound--attack" : ""}${detection === pointed ? " traffic-sound--pointed" : ""}`}
             style={{ left: `${((index + 0.5) / shown.length) * 100}%`, top: topOf(confidenceOf(detection)) }}
-            title={`${detectionName(detection)}, ${formatTime(detection.timestamp)}`}
-          >
-            {formatPercent(confidenceOf(detection)).replace("%", "")}
-          </span>
+          />
         ))}
       </div>
       <div className="traffic-plot-axis soft" aria-hidden="true">
@@ -145,7 +158,7 @@ export default function DetectionsPage() {
       <section className="traffic-section panel">
         <h2>Confidence of each verdict</h2>
         {detections.length === 0 ? <p className="soft">Nothing to chart yet.</p> : <Soundings detections={detections} />}
-        <p className="soft">Each number is how sure the model was of its own verdict, newest on the right. Red numbers are attacks, green numbers are normal traffic.</p>
+        <p className="soft">Each mark is one flow, newest on the right. The higher it sits, the surer the model was of its verdict. The scale is stretched near 100%, where most verdicts fall.</p>
       </section>
 
       <section className="traffic-section panel">

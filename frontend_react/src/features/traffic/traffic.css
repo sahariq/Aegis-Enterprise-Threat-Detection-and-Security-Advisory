@@ -57,11 +57,18 @@
 
 /* Detections */
 .traffic-sounds { margin: 0; }
-.traffic-plot { position: relative; height: 18rem; margin-left: 2.5rem; border-bottom: 1px solid var(--depth-3); }
-.traffic-tick { position: absolute; left: -2.5rem; transform: translateY(-50%); font-size: var(--text-s); }
-.traffic-sound { position: absolute; transform: translate(-50%, -50%); font: 500 var(--text-s) / 1 var(--font-narrow); color: var(--safe); }
-.traffic-sound--attack { color: var(--danger); font-weight: 750; font-size: var(--text-m); }
-.traffic-plot-axis { position: relative; height: 1.5rem; margin-left: 2.5rem; font-size: var(--text-s); }
+.traffic-sounds-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2) var(--space-5); margin-bottom: var(--space-3); font-variant-numeric: tabular-nums; }
+.traffic-key { display: flex; gap: var(--space-4); }
+.traffic-key > span { display: flex; align-items: center; gap: var(--space-2); }
+.traffic-key .traffic-sound { position: static; transform: none; }
+.traffic-key .traffic-sound--attack { transform: rotate(45deg); }
+.traffic-plot { position: relative; height: 18rem; margin-left: 3.5rem; border-bottom: 1px solid var(--depth-3); touch-action: pan-y; }
+.traffic-tick { position: absolute; left: 0; right: 0; height: 1px; background: var(--depth-1); font-size: var(--text-s); }
+.traffic-tick > span { position: absolute; right: calc(100% + var(--space-2)); transform: translateY(-50%); }
+.traffic-sound { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--safe-fill); transform: translate(-50%, -50%); }
+.traffic-sound--attack { width: 10px; height: 10px; border-radius: 1px; background: var(--danger-fill); transform: translate(-50%, -50%) rotate(45deg); }
+.traffic-sound--pointed { outline: 2px solid var(--ink); outline-offset: 2px; }
+.traffic-plot-axis { position: relative; height: 1.5rem; margin-left: 3.5rem; font-size: var(--text-s); }
 .traffic-plot-axis span { position: absolute; top: var(--space-1); transform: translateX(-50%); white-space: nowrap; }
 
 .traffic-matrix { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 2px; max-width: 44rem; align-items: stretch; }
